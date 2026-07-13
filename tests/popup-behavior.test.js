@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const ELEMENT_TAGS = {
+  "share-button": "button",
   "reload-button": "button",
   "theme-button": "button",
   "theme-panel": "section",
@@ -130,9 +131,10 @@ class FakeDocument {
 
 let moduleSequence = 0;
 
-async function loadPopup({ tabs, storageError = null }) {
+async function loadPopup({ tabs, storageError = null, share = null }) {
   const document = new FakeDocument();
   const updates = [];
+  const clipboardWrites = [];
   let queryIndex = 0;
   const globals = ["document", "window", "chrome", "navigator"];
   const descriptors = new Map(
@@ -147,6 +149,15 @@ async function loadPopup({ tabs, storageError = null }) {
         delete globalThis[name];
       }
     }
+  };
+
+  const navigatorValue = {
+    clipboard: {
+      async writeText(value) {
+        clipboardWrites.push(value);
+      },
+    },
+    ...(share ? { share } : {}),
   };
 
   Object.defineProperties(globalThis, {
@@ -181,7 +192,7 @@ async function loadPopup({ tabs, storageError = null }) {
     },
     navigator: {
       configurable: true,
-      value: { clipboard: { async writeText() {} } },
+      value: navigatorValue,
     },
   });
 
@@ -195,8 +206,50 @@ async function loadPopup({ tabs, storageError = null }) {
     throw error;
   }
 
-  return { document, elements: document.elements, restore, updates };
+  return { clipboardWrites, document, elements: document.elements, restore, updates };
 }
+
+test("share button shares the ParamEase product homepage", async (t) => {
+  const shared = [];
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+    share: async (data) => shared.push(data),
+  });
+  t.after(environment.restore);
+
+  await environment.elements["share-button"].dispatch("click");
+
+  assert.deepEqual(shared, [{
+    title: "ParamEase",
+    text: "Tune URL parameters without the mess.",
+    url: "https://paramease.nemoob.cn",
+  }]);
+});
+
+test("share falls back to copying the product homepage", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+  });
+  t.after(environment.restore);
+
+  await environment.elements["share-button"].dispatch("click");
+
+  assert.deepEqual(environment.clipboardWrites, ["https://paramease.nemoob.cn"]);
+  assert.equal(environment.elements.status.textContent, "产品链接已复制");
+});
+
+test("cancelling system share does not copy or show an error", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+    share: async () => { throw new DOMException("cancelled", "AbortError"); },
+  });
+  t.after(environment.restore);
+
+  await environment.elements["share-button"].dispatch("click");
+
+  assert.deepEqual(environment.clipboardWrites, []);
+  assert.equal(environment.elements.status.textContent, "");
+});
 
 test("load failure clears and locks the editor against stale apply", async (t) => {
   const environment = await loadPopup({

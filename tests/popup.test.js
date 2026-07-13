@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 test("popup exposes every required control and no remote assets", async () => {
   const html = await readFile("extension/popup.html", "utf8");
   for (const id of [
+    "share-button",
     "reload-button",
     "theme-button",
     "theme-panel",

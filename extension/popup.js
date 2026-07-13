@@ -8,6 +8,7 @@ import {
 
 const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
 const THEMES = new Set(["precision", "aurora", "command"]);
+const PRODUCT_URL = "https://paramease.nemoob.cn";
 
 const state = {
   tabId: null,
@@ -21,6 +22,7 @@ const state = {
 let nextRowId = 0;
 
 const elements = {
+  shareButton: document.getElementById("share-button"),
   reloadButton: document.getElementById("reload-button"),
   themeButton: document.getElementById("theme-button"),
   themePanel: document.getElementById("theme-panel"),
@@ -261,6 +263,29 @@ async function copyUrl() {
   }
 }
 
+async function shareProduct() {
+  const data = {
+    title: "ParamEase",
+    text: "Tune URL parameters without the mess.",
+    url: PRODUCT_URL,
+  };
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share(data);
+      setStatus("产品链接已分享");
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(PRODUCT_URL);
+    setStatus("产品链接已复制");
+  } catch {
+    setStatus("分享失败，请访问 paramease.nemoob.cn", "error");
+  }
+}
+
 async function applyUrl() {
   if (!hasLoadedTab() || !state.dirty) return;
   try {
@@ -275,6 +300,7 @@ function bindEvents() {
   elements.searchInput.addEventListener("input", renderRows);
   elements.addForm.addEventListener("submit", (event) => { event.preventDefault(); addRow(); });
   elements.undoButton.addEventListener("click", undoDelete);
+  elements.shareButton.addEventListener("click", shareProduct);
   elements.copyButton.addEventListener("click", copyUrl);
   elements.applyButton.addEventListener("click", applyUrl);
   elements.reloadButton.addEventListener("click", () => loadCurrentTab({ confirmDiscard: true }).catch(showLoadError));
