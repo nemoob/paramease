@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ParamEase — Tune URL parameters without the mess.</title>
+  <meta name="description" content="ParamEase 是一个本地运行的 Chrome URL 参数搜索与编辑工具。">
+  <meta property="og:title" content="ParamEase — Tune URL parameters without the mess.">
+  <meta property="og:description" content="搜索、编辑、新增和删除当前页面的 GET 参数。">
+  <meta property="og:image" content="assets/og-image.png">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="wrap">
+    <nav aria-label="主导航">
+      <a class="brand" href="index.html" aria-label="ParamEase 首页">
+        <span class="icon-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        ParamEase
+      </a>
+      <div class="nav-links">
+        <a href="#features">功能</a>
+        <a href="#themes">主题</a>
+        <a href="privacy.html">隐私</a>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <span class="badge">OPEN SOURCE · CHROME EXTENSION</span>
+          <h1 id="hero-title">Tune URL parameters<br><span class="gradient">without the mess.</span></h1>
+          <p class="lead">在当前页面直接查找、编辑、新增或删除 GET 参数。自动编码与解码，不再手改一整串 URL。</p>
+          <div class="cta"><a class="button primary" href="install.html">安装 ParamEase</a></div>
+          <div class="proof" aria-label="产品特点">
+            <span><b>✓</b> 本地运行</span>
+            <span><b>✓</b> 无账号</span>
+            <span><b>✓</b> 最小权限</span>
+          </div>
+        </div>
+
+        <div class="product-shot product-preview" data-preview-theme="precision" aria-label="ParamEase 产品弹窗预览">
+          <div class="glow"></div>
+          <div class="browser">
+            <div class="toolbar">
+              <div class="brand"><span class="icon-mark" aria-hidden="true"><i></i><i></i><i></i></span> ParamEase</div>
+              <div class="toolbar-actions" aria-hidden="true">↶ ⚙</div>
+            </div>
+            <div class="panel">
+              <div class="url">https://example.com/watch?channel=home&amp;title=ParamEase&amp;lang=zh-CN&amp;tag=tools</div>
+              <div class="search">⌕&nbsp;&nbsp;搜索参数名或参数值</div>
+              <div class="head"><span>参数名</span><span>参数值</span><span></span></div>
+              <div class="row first"><div class="key">channel</div><div class="value">home</div><div class="more">•••</div></div>
+              <div class="row"><div class="key">title</div><div><div class="value">参数工具</div><div class="decoded">原始值：%E5%8F%82%E6%95%B0%E5%B7%A5%E5%85%B7</div></div><div class="more">•••</div></div>
+              <div class="row"><div class="key">lang</div><div class="value">zh-CN</div><div class="more">•••</div></div>
+              <div class="row last"><div class="key">tag</div><div class="value">tools</div><div class="more">•••</div></div>
+              <div class="add"><span>参数名</span><span>参数值</span><b>＋</b></div>
+              <div class="bottom"><small>共 4 个参数 · 有 1 处修改</small><div><span class="mock-button copy">复制链接</span><span class="mock-button apply">应用并刷新</span></div></div>
+            </div>
+          </div>
+          <div class="theme-float"><strong>外观主题</strong><div class="theme-list" aria-hidden="true"><span class="theme-dot"></span><span class="theme-dot"></span><span class="theme-dot"></span></div></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="strip" aria-label="技术特点">
+      <div class="wrap strip-inner">
+        <div class="stat"><b>0 dependencies</b><span>无运行时依赖</span></div>
+        <div class="stat"><b>Manifest V3</b><span>符合 Chrome 当前规范</span></div>
+        <div class="stat"><b>Local only</b><span>不上传访问数据</span></div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <section class="section" id="features" aria-labelledby="features-title">
+        <div class="section-head">
+          <span>BUILT FOR DAILY DEBUGGING</span>
+          <h2 id="features-title">只做 URL 参数，而且做好用。</h2>
+          <p>功能保持克制，围绕当前标签页完成完整闭环。</p>
+        </div>
+        <div class="features">
+          <article class="feature"><div class="feature-icon">?=</div><h3>自动解码</h3><p>打开扩展立即解析当前 URL，中文和特殊字符以可读形式展示。</p></article>
+          <article class="feature"><div class="feature-icon">⌕</div><h3>即时搜索</h3><p>同时搜索参数名与参数值，长链接也能快速定位目标参数。</p></article>
+          <article class="feature"><div class="feature-icon">↗</div><h3>一键应用</h3><p>编辑、新增或删除后复制完整链接，或直接更新当前标签页并刷新。</p></article>
+        </div>
+      </section>
+
+      <section class="icon-section" id="themes" aria-labelledby="themes-title">
+        <div class="icon-stage" aria-hidden="true">
+          <span class="icon-mark xl"><i></i><i></i><i></i></span>
+          <span class="icon-mark md"><i></i><i></i><i></i></span>
+          <span class="icon-mark sm"><i></i><i></i><i></i></span>
+        </div>
+        <div class="icon-copy">
+          <span class="eyebrow">THREE BUILT-IN THEMES</span>
+          <h2 id="themes-title">参数滑杆，一眼就能认出。</h2>
+          <p>三个滑杆代表参数的查找、编辑和调整。在浏览器工具栏的小尺寸下仍然清晰。</p>
+          <div class="theme-choices" aria-label="预览主题">
+            <button class="theme-choice" type="button" data-theme-choice="precision" aria-pressed="true">Precision</button>
+            <button class="theme-choice" type="button" data-theme-choice="aurora" aria-pressed="false">Aurora</button>
+            <button class="theme-choice" type="button" data-theme-choice="command" aria-pressed="false">Command</button>
+          </div>
+          <p class="note">主题切换只改变上方产品弹窗的预览；扩展本身只在浏览器本地保存主题名称。</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div class="brand"><span class="icon-mark" aria-hidden="true"><i></i><i></i><i></i></span> ParamEase</div>
+      <p>Tune URL parameters without the mess.</p>
+      <nav class="footer-links" aria-label="页脚导航"><a href="install.html">安装说明</a><a href="privacy.html">隐私政策</a></nav>
+    </div>
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

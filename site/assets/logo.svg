@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">ParamEase parameter sliders</title>
+  <defs>
+    <linearGradient id="background" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9B7DFF"/>
+      <stop offset="0.58" stop-color="#694FEB"/>
+      <stop offset="1" stop-color="#38D4BD"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="30" fill="url(#background)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="8">
+    <path d="M32 42H96"/>
+    <path d="M32 64H96"/>
+    <path d="M32 86H96"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="50" cy="42" r="10"/>
+    <circle cx="79" cy="64" r="10"/>
+    <circle cx="59" cy="86" r="10"/>
+  </g>
+</svg>
