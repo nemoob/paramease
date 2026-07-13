@@ -80,7 +80,7 @@ For popup changes, also load `extension/` in Chrome and smoke-test reading, edit
 
 ## Release
 
-Push a tag matching `v*` to run checks, package only the contents of `extension/`, and create a GitHub Release containing `paramease-<tag>.zip`. GitHub Pages publishes the static `site/` directory from `main`.
+Push a tag matching `v*` to run checks, package only the contents of `extension/`, and create a GitHub Release containing `paramease-<tag>.zip`. The static `site/` directory is deployed to Vercel.
 
 ## Contributing
 

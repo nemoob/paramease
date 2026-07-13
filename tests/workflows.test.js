@@ -11,14 +11,6 @@ test("CI uses Node 24, read-only contents and the repository check", async () =>
   assert.doesNotMatch(workflow, /pull_request_target/);
 });
 
-test("Pages uploads only the site directory with minimum deploy permissions", async () => {
-  const workflow = await readFile(".github/workflows/pages.yml", "utf8");
-  assert.match(workflow, /path: site/);
-  assert.match(workflow, /pages: write/);
-  assert.match(workflow, /id-token: write/);
-  assert.match(workflow, /environment:\s*\n\s*name: github-pages/);
-});
-
 test("release runs checks and zips only extension contents", async () => {
   const workflow = await readFile(".github/workflows/release.yml", "utf8");
   assert.match(workflow, /npm run check/);
