@@ -15,15 +15,15 @@ Prefer the latest tagged GitHub Release and its packaged extension artifact. Clo
 
 ## Preparation
 
-Preserve existing files and checkouts. Extract a release into a stable, versioned directory, or clone into a new stable directory when the fallback is required. Never delete or overwrite an existing checkout. Locate the unpacked extension at `extension/manifest.json`.
+Preserve existing files and checkouts. Extract a release into a stable, versioned directory, or clone into a new stable directory when the fallback is required. Never delete or overwrite an existing checkout. The release artifact contains `manifest.json` at its root; the clone fallback contains `extension/manifest.json`. Use the directory containing the located manifest as the unpacked extension directory.
 
 ## Validation
 
-Read `extension/manifest.json` before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab` and `storage`, with no missing or extra permissions. Reject additional permission entry points: `host_permissions` must be absent or empty; `optional_permissions` must be absent or empty; `optional_host_permissions` must be absent or empty; and `content_scripts` must be absent or empty. Stop and report any mismatch.
+Read the located manifest before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab` and `storage`, with no missing or extra permissions. Reject additional permission entry points: `host_permissions` must be absent or empty; `optional_permissions` must be absent or empty; `optional_host_permissions` must be absent or empty; and `content_scripts` must be absent or empty. Stop and report any mismatch.
 
 ## Chrome handoff
 
-Open `chrome://extensions/`, enable Developer mode, choose **Load unpacked**, and navigate to the unpacked directory containing `extension/manifest.json`. The final Chrome load or reload action must be performed by the user. Stop before that action and ask the user to complete it; an install request or an authorized browser session does not waive this handoff.
+Open `chrome://extensions/`, enable Developer mode, choose **Load unpacked**, and navigate to the unpacked extension directory containing the located manifest. The final Chrome load or reload action must be performed by the user. Stop before that action and ask the user to complete it; an install request or an authorized browser session does not waive this handoff.
 
 ## Verification and recovery
 

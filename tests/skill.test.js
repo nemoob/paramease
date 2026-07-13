@@ -7,6 +7,8 @@ test("installer skill is discoverable and preserves Chrome confirmation", async 
   assert.match(skill, /^---\nname: install-paramease\ndescription: Use when /);
   assert.match(skill, /https:\/\/github\.com\/nemoob\/paramease/);
   assert.match(skill, /latest tagged GitHub Release/);
+  assert.match(skill, /release artifact[^.\n]*`manifest\.json`[^.\n]*root/i);
+  assert.match(skill, /clone fallback[^.\n]*`extension\/manifest\.json`/i);
   assert.match(skill, /Manifest V3/);
   assert.match(skill, /activeTab/);
   assert.match(skill, /storage/);
