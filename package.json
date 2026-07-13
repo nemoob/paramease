@@ -1,0 +1,15 @@
+{
+  "name": "paramease",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Search, edit, add, and remove URL query parameters from a Chrome popup.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check extension/url-params.js && node --check extension/popup.js && node --test"
+  },
+  "license": "MIT"
+}
