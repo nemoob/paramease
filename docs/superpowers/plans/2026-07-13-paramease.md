@@ -19,8 +19,8 @@
 - Default theme is Precision; optional themes are Aurora and Command.
 - Persist only the theme name in `chrome.storage.local`.
 - Do not display a dynamic browser action badge.
-- Use the approved popup visual as the source of truth: `/Users/nemoob/dev/workspace/codex/.superpowers/brainstorm/58957-1783928712/content/layout-theme-system.html`.
-- Use the approved landing-page visual as the source of truth: `/Users/nemoob/dev/workspace/codex/.superpowers/brainstorm/58957-1783928712/content/landing-page-concept.html`.
+- Use the approved popup visual prototype as the source of truth.
+- Use the approved landing-page visual prototype as the source of truth.
 - Require Node.js 20 or newer; CI runs Node.js 24.
 - Keep comments rare and concise; code and labels should explain themselves.
 
@@ -1022,7 +1022,7 @@ Expected: FAIL with `ENOENT` for `site/index.html`.
 
 - [ ] **Step 3: Port the approved homepage into production HTML and CSS**
 
-Use `/Users/nemoob/dev/workspace/codex/.superpowers/brainstorm/58957-1783928712/content/landing-page-concept.html` as the exact visual source. Split its embedded styles into `site/styles.css` and make these production changes:
+Use the approved landing-page visual prototype as the exact visual source. Split its embedded styles into `site/styles.css` and make these production changes:
 
 1. Keep the ParamEase name and slider icon.
 2. Keep the hero, popup preview, three proof points, three feature cards, theme preview, icon section and footer.
@@ -1485,7 +1485,7 @@ Open `http://127.0.0.1:4173/` in a browser and verify:
 
 - [ ] **Step 3: Load and smoke-test the extension in Chrome**
 
-Use `chrome://extensions`, enable Developer mode, choose “Load unpacked”, and select `/Users/nemoob/dev/workspace/codex/paramease/extension`.
+Use `chrome://extensions`, enable Developer mode, choose “Load unpacked”, and select the repository's `extension/` directory.
 
 Verify these exact cases:
 
