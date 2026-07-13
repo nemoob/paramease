@@ -19,13 +19,13 @@ ParamEase is a local-first Chrome extension for searching, editing, adding, and 
 
 ## Installation
 
-1. Download or clone this repository.
+1. [Download ParamEase v0.1.0](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.1.0.zip) and extract it.
 2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode**.
-4. Select **Load unpacked** and choose the repository's `extension/` directory.
+4. Select **Load unpacked** and choose the extracted directory containing `manifest.json`.
 5. Pin ParamEase from Chrome's extensions menu for quick access.
 
-Packaged versions are also attached to tagged GitHub Releases as `paramease-v<version>.zip`.
+For development, clone this repository and load the `extension/` directory instead.
 
 ## Agent Skill
 
