@@ -85,7 +85,7 @@ Run:
 
 ```sh
 node --test tests/skill.test.js
-python3 /Users/nemoob/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/install-paramease
+python3 "$HOME/.codex/skills/.system/skill-creator/scripts/quick_validate.py" skills/install-paramease
 npx skills add . --list
 ```
 
