@@ -19,7 +19,7 @@ Preserve existing files and checkouts. Extract a release into a stable, versione
 
 ## Validation
 
-Read `extension/manifest.json` before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab` and `storage`, with no missing or extra permissions. Reject additional permission entry points: `host_permissions` must be absent or empty; `optional_permissions` must be absent or empty; and `optional_host_permissions` must be absent or empty. Stop and report any mismatch.
+Read `extension/manifest.json` before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab` and `storage`, with no missing or extra permissions. Reject additional permission entry points: `host_permissions` must be absent or empty; `optional_permissions` must be absent or empty; `optional_host_permissions` must be absent or empty; and `content_scripts` must be absent or empty. Stop and report any mismatch.
 
 ## Chrome handoff
 

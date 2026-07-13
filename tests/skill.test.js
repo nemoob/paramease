@@ -13,6 +13,7 @@ test("installer skill is discoverable and preserves Chrome confirmation", async 
   assert.match(skill, /`host_permissions`[^.\n]*absent or empty/i);
   assert.match(skill, /`optional_permissions`[^.\n]*absent or empty/i);
   assert.match(skill, /`optional_host_permissions`[^.\n]*absent or empty/i);
+  assert.match(skill, /`content_scripts`[^.\n]*absent or empty/i);
   assert.match(skill, /final.*user/i);
   assert.match(skill, /chrome:\/\/extensions/);
   assert.doesNotMatch(skill, /enterprise polic|extension database/i);
