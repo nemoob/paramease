@@ -1,0 +1,28 @@
+name: Release Extension
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run check
+      - name: Package extension
+        shell: bash
+        run: |
+          cd extension
+          zip -r "../paramease-${GITHUB_REF_NAME}.zip" .
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "paramease-${GITHUB_REF_NAME}.zip" --generate-notes
