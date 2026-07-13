@@ -1,0 +1,83 @@
+# ParamEase
+
+![ParamEase product preview](site/assets/og-image.png)
+
+Tune URL parameters without the mess.
+
+ParamEase is a local-first Chrome extension for searching, editing, adding, and removing GET parameters on the current tab.
+
+## Features
+
+- Search decoded parameter names and values without changing their order.
+- Edit, add, remove, and undo changes to individual parameters, including duplicate names.
+- Copy the edited URL or apply it to the current tab while preserving its path and fragment.
+- Work entirely in the browser with no account, telemetry, or network requests.
+
+## Installation
+
+1. Download or clone this repository.
+2. Open `chrome://extensions` in Chrome.
+3. Enable **Developer mode**.
+4. Select **Load unpacked** and choose the repository's `extension/` directory.
+5. Pin ParamEase from Chrome's extensions menu for quick access.
+
+Packaged versions are also attached to tagged GitHub Releases as `paramease-v<version>.zip`.
+
+## Usage
+
+Open an HTTP or HTTPS page, select ParamEase from the Chrome toolbar, then search or edit its GET parameters. Use **Copy URL** to copy the current result or **Apply and refresh** to navigate the active tab. Unsupported pages such as `chrome://` URLs remain unchanged.
+
+## Themes
+
+Choose Precision, Aurora, or Command from the popup. Precision is the default, and the selected theme is restored the next time ParamEase opens.
+
+## Permissions
+
+- `activeTab` grants temporary access to the current tab only after the user opens ParamEase. It does not provide persistent browsing access.
+- `storage` saves only the selected theme. ParamEase does not store visited URLs, parameter names, or parameter values.
+
+## Privacy
+
+ParamEase processes URLs locally. It makes no network requests and includes no analytics, ads, accounts, remote code, or data collection. See [SECURITY.md](SECURITY.md) for reporting security issues.
+
+## Development
+
+Check that Node.js 20 or newer is available:
+
+```sh
+node --version
+```
+
+Run the repository checks:
+
+```sh
+npm run check
+```
+
+To run a development build, open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select `extension/`. Reload ParamEase from that page after changing extension files.
+
+## Testing
+
+Run syntax and automated contract tests with:
+
+```sh
+npm run check
+```
+
+For popup changes, also load `extension/` in Chrome and smoke-test reading, editing, copying, applying, and theme persistence.
+
+## Release
+
+Push a tag matching `v*` to run checks, package only the contents of `extension/`, and create a GitHub Release containing `paramease-<tag>.zip`. GitHub Pages publishes the static `site/` directory from `main`.
+
+## Contributing
+
+Focused contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## Security
+
+Do not report unpatched vulnerabilities in a public issue. Follow [SECURITY.md](SECURITY.md) instead.
+
+## License
+
+ParamEase is available under the [MIT License](LICENSE).

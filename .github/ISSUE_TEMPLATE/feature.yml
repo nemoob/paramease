@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a focused improvement to ParamEase
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem would this change solve?
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Proposed behavior
+      description: Describe the user-visible result.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What workarounds or simpler options have you considered?
+    validations:
+      required: true
+  - type: textarea
+    id: permission-privacy
+    attributes:
+      label: Permission and privacy impact
+      description: State whether this needs a new Chrome permission, network request, remote code, analytics, or stored data.
+    validations:
+      required: true

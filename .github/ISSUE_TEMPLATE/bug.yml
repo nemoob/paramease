@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a reproducible problem in ParamEase
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: input
+    id: chrome-version
+    attributes:
+      label: Chrome version
+      placeholder: "For example: 126.0.6478.127"
+    validations:
+      required: true
+  - type: input
+    id: paramease-version
+    attributes:
+      label: ParamEase version
+      placeholder: "For example: 0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: url-shape
+    attributes:
+      label: Affected URL shape
+      description: Remove tokens, account identifiers, personal information, and other sensitive values.
+      placeholder: "https://example.com/path?key=REDACTED#section"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Attach screenshots with sensitive values removed, or state why none are available.
+    validations:
+      required: true

@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { access, readFile } from "node:fs/promises";
+
+const required = [
+  "README.md",
+  "LICENSE",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+  "CODE_OF_CONDUCT.md",
+  ".github/ISSUE_TEMPLATE/bug.yml",
+  ".github/ISSUE_TEMPLATE/feature.yml",
+  ".github/pull_request_template.md",
+];
+
+test("community health files exist", async () => {
+  await Promise.all(required.map((file) => access(file)));
+});
+
+test("README explains permissions, privacy, installation and testing", async () => {
+  const readme = await readFile("README.md", "utf8");
+  for (const text of ["activeTab", "storage", "Privacy", "Installation", "npm run check", "MIT"]) {
+    assert.match(readme, new RegExp(text, "i"));
+  }
+});
