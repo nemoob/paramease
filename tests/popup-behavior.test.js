@@ -1,0 +1,278 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const ELEMENT_TAGS = {
+  "reload-button": "button",
+  "theme-button": "button",
+  "theme-panel": "section",
+  "url-input": "input",
+  "search-input": "input",
+  "match-count": "output",
+  "params-list": "div",
+  "empty-state": "p",
+  "add-form": "form",
+  "new-key": "input",
+  "new-value": "input",
+  "add-button": "button",
+  "add-error": "p",
+  summary: "span",
+  "undo-banner": "aside",
+  "undo-button": "button",
+  status: "p",
+  "copy-button": "button",
+  "apply-button": "button",
+};
+
+class FakeElement {
+  constructor(ownerDocument, tagName = "div", id = "") {
+    this.ownerDocument = ownerDocument;
+    this.tagName = tagName.toUpperCase();
+    this.id = id;
+    this.attributes = new Map();
+    this.children = [];
+    this.dataset = {};
+    this.listeners = new Map();
+    this.className = "";
+    this.value = "";
+    this.textContent = "";
+    this.hidden = false;
+    this.disabled = false;
+    this.checked = false;
+  }
+
+  addEventListener(type, listener) {
+    const listeners = this.listeners.get(type) || [];
+    listeners.push(listener);
+    this.listeners.set(type, listeners);
+  }
+
+  async dispatch(type) {
+    const event = {
+      currentTarget: this,
+      target: this,
+      preventDefault() {},
+    };
+    for (const listener of this.listeners.get(type) || []) {
+      await listener(event);
+    }
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  append(...children) {
+    for (const child of children) {
+      child.parentNode = this;
+      this.children.push(child);
+    }
+  }
+
+  replaceChildren(...children) {
+    this.children = [];
+    this.append(...children);
+  }
+
+  querySelector(selector) {
+    if (selector !== "input") return null;
+    for (const child of this.children) {
+      if (child.tagName === "INPUT") return child;
+      const nested = child.querySelector(selector);
+      if (nested) return nested;
+    }
+    return null;
+  }
+
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
+
+  select() {
+    this.selected = true;
+  }
+}
+
+class FakeDocument {
+  constructor() {
+    this.activeElement = null;
+    this.documentElement = new FakeElement(this, "html");
+    this.elements = Object.fromEntries(
+      Object.entries(ELEMENT_TAGS).map(([id, tagName]) => [id, new FakeElement(this, tagName, id)]),
+    );
+    this.elements["theme-panel"].hidden = true;
+    this.elements["undo-banner"].hidden = true;
+    this.elements["copy-button"].disabled = true;
+    this.elements["apply-button"].disabled = true;
+    this.themeInputs = ["precision", "aurora", "command"].map((value) => {
+      const input = new FakeElement(this, "input");
+      input.value = value;
+      return input;
+    });
+  }
+
+  getElementById(id) {
+    return this.elements[id] || null;
+  }
+
+  createElement(tagName) {
+    return new FakeElement(this, tagName);
+  }
+
+  querySelectorAll(selector) {
+    return selector === 'input[name="theme"]' ? this.themeInputs : [];
+  }
+
+  querySelector(selector) {
+    const match = selector.match(/^input\[name="theme"\]\[value="(.+)"\]$/);
+    return match ? this.themeInputs.find(({ value }) => value === match[1]) || null : null;
+  }
+}
+
+let moduleSequence = 0;
+
+async function loadPopup({ tabs, storageError = null }) {
+  const document = new FakeDocument();
+  const updates = [];
+  let queryIndex = 0;
+  const globals = ["document", "window", "chrome", "navigator"];
+  const descriptors = new Map(
+    globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
+  );
+
+  const restore = () => {
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor);
+      } else {
+        delete globalThis[name];
+      }
+    }
+  };
+
+  Object.defineProperties(globalThis, {
+    document: { configurable: true, value: document },
+    window: {
+      configurable: true,
+      value: { close() {}, confirm: () => true },
+    },
+    chrome: {
+      configurable: true,
+      value: {
+        storage: {
+          local: {
+            async get() {
+              if (storageError) throw storageError;
+              return {};
+            },
+            async set() {},
+          },
+        },
+        tabs: {
+          async query() {
+            const tab = tabs[Math.min(queryIndex, tabs.length - 1)];
+            queryIndex += 1;
+            return tab ? [tab] : [];
+          },
+          async update(tabId, update) {
+            updates.push({ tabId, update });
+          },
+        },
+      },
+    },
+    navigator: {
+      configurable: true,
+      value: { clipboard: { async writeText() {} } },
+    },
+  });
+
+  try {
+    const popupUrl = new URL("../extension/popup.js", import.meta.url);
+    popupUrl.searchParams.set("test", String(moduleSequence++));
+    await import(popupUrl.href);
+    await new Promise((resolve) => setImmediate(resolve));
+  } catch (error) {
+    restore();
+    throw error;
+  }
+
+  return { document, elements: document.elements, restore, updates };
+}
+
+test("load failure clears and locks the editor against stale apply", async (t) => {
+  const environment = await loadPopup({
+    tabs: [
+      { id: 7, url: "https://example.com/?a=1" },
+      { id: 8, url: "chrome://settings/" },
+    ],
+  });
+  t.after(environment.restore);
+
+  const { elements, updates } = environment;
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1");
+
+  await elements["reload-button"].dispatch("click");
+
+  assert.equal(elements["url-input"].value, "");
+  assert.equal(elements["params-list"].children.length, 0);
+  assert.equal(elements["empty-state"].hidden, true);
+  assert.equal(elements["new-key"].disabled, true);
+  assert.equal(elements["new-value"].disabled, true);
+  assert.equal(elements["add-button"].disabled, true);
+
+  elements["new-key"].value = "stale";
+  await elements["add-form"].dispatch("submit");
+  await elements["apply-button"].dispatch("click");
+
+  assert.equal(elements["apply-button"].disabled, true);
+  assert.equal(elements.summary.textContent, "共 0 个参数");
+  assert.deepEqual(updates, []);
+});
+
+test("delete and undo announce changes and restore focus", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1&b=2" }],
+  });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  const deleteButton = elements["params-list"].children[0].children[2];
+  deleteButton.focus();
+  await deleteButton.dispatch("click");
+
+  assert.match(elements.status.textContent, /已删除参数 a/);
+  assert.equal(document.activeElement, elements["undo-button"]);
+
+  await elements["undo-button"].dispatch("click");
+
+  assert.match(elements.status.textContent, /已撤销删除/);
+  assert.equal(document.activeElement, elements["params-list"].children[0].children[0]);
+});
+
+test("theme fallback warning remains visible after a valid tab loads", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+    storageError: new Error("storage unavailable"),
+  });
+  t.after(environment.restore);
+
+  assert.equal(environment.document.documentElement.dataset.theme, "precision");
+  assert.equal(environment.elements.status.textContent, "主题读取失败，已使用默认主题");
+});
+
+test("undo restoring the original rows clears dirty state", async (t) => {
+  const originalUrl = "https://example.com/?title=%E4%B8%AD%E5%89%A7";
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: originalUrl }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["params-list"].children[0].children[2].dispatch("click");
+  assert.equal(elements["apply-button"].disabled, false);
+
+  await elements["undo-button"].dispatch("click");
+
+  assert.equal(elements["apply-button"].disabled, true);
+  assert.equal(elements.summary.textContent, "共 1 个参数");
+  assert.equal(elements["url-input"].value, originalUrl);
+});

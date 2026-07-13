@@ -32,6 +32,7 @@ const elements = {
   addForm: document.getElementById("add-form"),
   newKey: document.getElementById("new-key"),
   newValue: document.getElementById("new-value"),
+  addButton: document.getElementById("add-button"),
   addError: document.getElementById("add-error"),
   summary: document.getElementById("summary"),
   undoBanner: document.getElementById("undo-banner"),
@@ -50,9 +51,45 @@ function currentUrl() {
   return buildUrl(state.originalUrl, state.rows);
 }
 
+function hasLoadedTab() {
+  return typeof state.tabId === "number" && Boolean(state.originalUrl);
+}
+
+function setEditorDisabled(disabled) {
+  elements.newKey.disabled = disabled;
+  elements.newValue.disabled = disabled;
+  elements.addButton.disabled = disabled;
+}
+
+function clearEditorState() {
+  state.tabId = null;
+  state.originalUrl = "";
+  state.rows = [];
+  state.dirty = false;
+  state.deleted = null;
+  nextRowId = 0;
+  elements.searchInput.value = "";
+  elements.newKey.value = "";
+  elements.newValue.value = "";
+  elements.addError.textContent = "";
+  elements.undoBanner.hidden = true;
+  elements.copyButton.disabled = true;
+  elements.applyButton.disabled = true;
+  setEditorDisabled(true);
+  renderRows();
+  renderSummary();
+  renderUrlPreview();
+}
+
 function markDirty() {
-  state.dirty = true;
-  elements.applyButton.disabled = false;
+  const originalRows = hasLoadedTab() ? parseUrl(state.originalUrl) : [];
+  state.dirty = hasLoadedTab() && (
+    state.rows.length !== originalRows.length
+    || state.rows.some(({ key, value }, index) =>
+      key !== originalRows[index].key || value !== originalRows[index].value,
+    )
+  );
+  elements.applyButton.disabled = !state.dirty;
   renderSummary();
   renderUrlPreview();
 }
@@ -115,7 +152,7 @@ function renderRows() {
   const visibleRows = filterRows(state.rows, elements.searchInput.value);
   elements.paramsList.replaceChildren(...visibleRows.map(createParamRow));
   elements.matchCount.textContent = String(visibleRows.length);
-  elements.emptyState.hidden = state.rows.length !== 0;
+  elements.emptyState.hidden = !hasLoadedTab() || state.rows.length !== 0;
 }
 
 function deleteRow(rowId) {
@@ -126,18 +163,26 @@ function deleteRow(rowId) {
   elements.undoBanner.hidden = false;
   markDirty();
   renderRows();
+  setStatus(`已删除参数 ${row.key || "空参数名"}，可撤销`);
+  elements.undoButton.focus();
 }
 
 function undoDelete() {
   if (!state.deleted) return;
-  state.rows.splice(state.deleted.index, 0, state.deleted.row);
+  const { row, index } = state.deleted;
+  state.rows.splice(index, 0, row);
   state.deleted = null;
   elements.undoBanner.hidden = true;
   markDirty();
   renderRows();
+  setStatus("已撤销删除");
+  const restoredRow = Array.from(elements.paramsList.children)
+    .find(({ dataset }) => dataset.rowId === row.id);
+  (restoredRow?.querySelector("input") || elements.searchInput).focus();
 }
 
 function addRow() {
+  if (!hasLoadedTab()) return;
   const key = elements.newKey.value;
   const error = validateNewParamKey(key);
   elements.addError.textContent = error || "";
@@ -154,14 +199,16 @@ function addRow() {
 }
 
 async function readTheme() {
+  let warning = "";
   try {
     const { theme = "precision" } = await chrome.storage.local.get("theme");
     state.theme = THEMES.has(theme) ? theme : "precision";
   } catch {
     state.theme = "precision";
-    setStatus("主题读取失败，已使用默认主题");
+    warning = "主题读取失败，已使用默认主题";
   }
   applyTheme(state.theme);
+  return warning;
 }
 
 function applyTheme(theme) {
@@ -196,12 +243,14 @@ async function loadCurrentTab({ confirmDiscard = false } = {}) {
   elements.undoBanner.hidden = true;
   elements.copyButton.disabled = false;
   elements.applyButton.disabled = true;
+  setEditorDisabled(false);
   renderRows();
   renderSummary();
   renderUrlPreview();
 }
 
 async function copyUrl() {
+  if (!hasLoadedTab()) return;
   try {
     await navigator.clipboard.writeText(currentUrl());
     setStatus("链接已复制");
@@ -213,6 +262,7 @@ async function copyUrl() {
 }
 
 async function applyUrl() {
+  if (!hasLoadedTab() || !state.dirty) return;
   try {
     await chrome.tabs.update(state.tabId, { url: currentUrl() });
     window.close();
@@ -243,15 +293,15 @@ function showLoadError(error) {
   const message = error instanceof Error && knownMessages.has(error.message)
     ? error.message
     : "链接格式无效";
+  clearEditorState();
   setStatus(message, "error");
-  elements.copyButton.disabled = true;
-  elements.applyButton.disabled = true;
 }
 
 async function init() {
   bindEvents();
-  await readTheme();
+  const themeWarning = await readTheme();
   await loadCurrentTab();
+  if (themeWarning) setStatus(themeWarning);
 }
 
 init().catch(showLoadError);
