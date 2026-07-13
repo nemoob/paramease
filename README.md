@@ -6,6 +6,8 @@ Tune URL parameters without the mess.
 
 ParamEase is a local-first Chrome extension for searching, editing, adding, and removing GET parameters on the current tab.
 
+[Website](https://paramease.nemoob.cn) · [GitHub](https://github.com/nemoob/paramease) · [Agent Skill](#agent-skill)
+
 [中文使用说明](docs/usage.zh-CN.md) · [Installation guide](site/install.html) · [Privacy policy](site/privacy.html)
 
 ## Features
@@ -24,6 +26,14 @@ ParamEase is a local-first Chrome extension for searching, editing, adding, and 
 5. Pin ParamEase from Chrome's extensions menu for quick access.
 
 Packaged versions are also attached to tagged GitHub Releases as `paramease-v<version>.zip`.
+
+## Agent Skill
+
+```sh
+npx skills add nemoob/paramease --skill install-paramease -g
+```
+
+The installed Skill downloads or checks out ParamEase, validates the manifest, and opens Chrome's extension manager. The final browser action remains with the user.
 
 ## Usage
 

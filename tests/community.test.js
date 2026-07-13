@@ -22,4 +22,11 @@ test("README explains permissions, privacy, installation and testing", async () 
   for (const text of ["activeTab", "storage", "Privacy", "Installation", "npm run check", "MIT"]) {
     assert.match(readme, new RegExp(text, "i"));
   }
+  for (const text of [
+    "https://paramease.nemoob.cn",
+    "https://github.com/nemoob/paramease",
+    "npx skills add nemoob/paramease --skill install-paramease -g",
+  ]) {
+    assert.match(readme, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
 });

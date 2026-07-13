@@ -35,6 +35,8 @@ h1 { max-width: 650px; margin: 19px 0 18px; font-size: clamp(48px,6vw,76px); lin
 .cta { display: flex; gap: 11px; margin-top: 30px; }
 .button { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; padding: 0 18px; border-radius: 12px; font-weight: 760; text-decoration: none; }
 .primary { border: 0; color: white; background: linear-gradient(135deg,#7659e2,#644cea); box-shadow: 0 14px 38px rgba(101,76,234,.34); }
+.secondary { border: 1px solid rgba(255,255,255,.14); color: #e7e5f2; background: rgba(255,255,255,.045); }
+.secondary:hover { border-color: rgba(140,123,255,.55); background: rgba(140,123,255,.10); }
 .proof { display: flex; flex-wrap: wrap; gap: 17px; margin-top: 22px; color: #858a98; font-size: 10px; }
 .proof span { display: flex; align-items: center; gap: 6px; }
 .proof b { color: #5cd9c1; }

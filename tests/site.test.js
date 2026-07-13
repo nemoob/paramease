@@ -34,6 +34,8 @@ test("site pages contain the required product, install and privacy content", asy
     readFile("site/install.html", "utf8"),
     readFile("site/privacy.html", "utf8"),
   ]);
+  const repositoryUrl = "https://github.com/nemoob/paramease";
+  assert.equal([...home.matchAll(new RegExp(repositoryUrl, "g"))].length, 3);
   assert.match(home, /ParamEase/);
   assert.match(home, /自动解码/);
   assert.match(home, /即时搜索/);
