@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("manifest uses MV3 and only the approved permissions", async () => {
+  const manifest = JSON.parse(await readFile(path.join(root, "extension/manifest.json"), "utf8"));
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(manifest.permissions, ["activeTab", "storage"]);
+  assert.equal(manifest.action.default_popup, "popup.html");
+  assert.equal("host_permissions" in manifest, false);
+  assert.equal("background" in manifest, false);
+  assert.equal("content_scripts" in manifest, false);
+});
+
+for (const size of [16, 32, 48, 128]) {
+  test(`icon-${size}.png has the expected PNG dimensions`, async () => {
+    const file = await readFile(path.join(root, `extension/icons/icon-${size}.png`));
+    assert.equal(file.toString("ascii", 1, 4), "PNG");
+    assert.equal(file.readUInt32BE(16), size);
+    assert.equal(file.readUInt32BE(20), size);
+  });
+}
