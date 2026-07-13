@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+test("installer skill is discoverable and preserves Chrome confirmation", async () => {
+  const skill = await readFile("skills/install-paramease/SKILL.md", "utf8");
+  assert.match(skill, /^---\nname: install-paramease\ndescription: Use when /);
+  assert.match(skill, /latest tagged GitHub Release/);
+  assert.match(skill, /Manifest V3/);
+  assert.match(skill, /activeTab/);
+  assert.match(skill, /storage/);
+  assert.match(skill, /final.*user/i);
+  assert.match(skill, /chrome:\/\/extensions/);
+  assert.doesNotMatch(skill, /enterprise polic|extension database/i);
+});

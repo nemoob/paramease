@@ -1,0 +1,37 @@
+---
+name: install-paramease
+description: Use when installing or updating the ParamEase Chrome extension from the public nemoob/paramease repository.
+---
+
+# Install ParamEase
+
+## Overview
+
+Install or update ParamEase from `nemoob/paramease` without altering Chrome internals. To install this Agent Skill, use `npx skills add nemoob/paramease --skill install-paramease -g`.
+
+## Source selection
+
+Prefer the latest tagged GitHub Release and its packaged extension artifact. Clone the public repository only when no packaged release exists. Do not substitute an untagged branch or third-party download for a tagged release.
+
+## Preparation
+
+Preserve existing files and checkouts. Extract a release into a stable, versioned directory, or clone into a new stable directory when the fallback is required. Never delete or overwrite an existing checkout. Locate the unpacked extension at `extension/manifest.json`.
+
+## Validation
+
+Read `extension/manifest.json` before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab` and `storage`, with no missing or extra permissions. Stop and report any mismatch.
+
+## Chrome handoff
+
+Open `chrome://extensions/`, enable Developer mode, choose **Load unpacked**, and navigate to the unpacked directory containing `extension/manifest.json`. The final Chrome load or reload action must be performed by the user. Stop before that action and ask the user to complete it; an install request or an authorized browser session does not waive this handoff.
+
+## Verification and recovery
+
+After the user confirms the handoff, verify that ParamEase appears in Chrome and is enabled. Report missing Git, network access, Chrome, a usable release or clone source, or a valid manifest directly. Do not claim installation when verification is unavailable or incomplete.
+
+## Common mistakes
+
+- Do not edit browser or operating-system policies.
+- Do not edit Chrome profile files or internal state.
+- Do not claim a silent installation or successful load before the user completes the Chrome action.
+- Do not delete, replace, or reset an existing checkout.
