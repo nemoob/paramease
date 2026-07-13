@@ -37,3 +37,11 @@ test("popup CSS defines all three themes and reduced motion", async () => {
   assert.match(css, /data-theme="command"/);
   assert.match(css, /prefers-reduced-motion/);
 });
+
+test("popup keeps the outer shell fixed and scrolls only the parameter list", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /html, body \{[^}]*height: 600px;[^}]*overflow: hidden;/s);
+  assert.match(css, /\.content \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*min-height: 0;[^}]*overflow: hidden;/s);
+  assert.match(css, /\.params-list \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/s);
+  assert.doesNotMatch(css, /\.params-list \{[^}]*max-height:/s);
+});
