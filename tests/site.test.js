@@ -2,6 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
+function cssDeclaration(styles, selector, property) {
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rule = styles.match(new RegExp(`${escapedSelector}\\s*\\{([^}]*)\\}`));
+  assert.ok(rule, `missing CSS rule: ${selector}`);
+  const declaration = rule[1].match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`));
+  assert.ok(declaration, `missing ${property} in ${selector}`);
+  return declaration[1];
+}
+
+function hexColors(value) {
+  return [...value.matchAll(/#[\da-f]{6}/gi)].map(([color]) => color);
+}
+
+function relativeLuminance(hex) {
+  const channels = hex.match(/[\da-f]{2}/gi).map((channel) => Number.parseInt(channel, 16) / 255);
+  const [red, green, blue] = channels.map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrastRatio(first, second) {
+  const [lighter, darker] = [relativeLuminance(first), relativeLuminance(second)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 test("site pages contain the required product, install and privacy content", async () => {
   const [home, install, privacy] = await Promise.all([
     readFile("site/index.html", "utf8"),
@@ -38,4 +64,20 @@ test("site uses local assets and exposes all theme previews", async () => {
 test("project check validates the site script", async () => {
   const packageJson = JSON.parse(await readFile("package.json", "utf8"));
   assert.match(packageJson.scripts.check, /node --check site\/app\.js/);
+});
+
+test("small marketing text meets WCAG AA contrast", async () => {
+  const styles = await readFile("site/styles.css", "utf8");
+  const pageBackground = hexColors(cssDeclaration(styles, "body", "background"))[0];
+  const ctaStops = hexColors(cssDeclaration(styles, ".primary", "background"));
+
+  assert.equal(ctaStops.length, 2);
+  for (const stop of ctaStops) {
+    assert.ok(contrastRatio("#ffffff", stop) >= 4.5, `CTA contrast is too low at ${stop}`);
+  }
+
+  for (const selector of [".proof", ".footer-inner p"]) {
+    const textColor = hexColors(cssDeclaration(styles, selector, "color"))[0];
+    assert.ok(contrastRatio(textColor, pageBackground) >= 4.5, `${selector} contrast is too low`);
+  }
 });
