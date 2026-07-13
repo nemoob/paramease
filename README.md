@@ -6,6 +6,8 @@ Tune URL parameters without the mess.
 
 ParamEase is a local-first Chrome extension for searching, editing, adding, and removing GET parameters on the current tab.
 
+[中文使用说明](docs/usage.zh-CN.md) · [Installation guide](site/install.html) · [Privacy policy](site/privacy.html)
+
 ## Features
 
 - Search decoded parameter names and values without changing their order.
