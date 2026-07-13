@@ -5,4 +5,5 @@ coverage/
 dist/
 *.zip
 .superpowers/
+.worktrees/
 .playwright-cli/
