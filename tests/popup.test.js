@@ -44,4 +44,5 @@ test("popup keeps the outer shell fixed and scrolls only the parameter list", as
   assert.match(css, /\.content \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*min-height: 0;[^}]*overflow: hidden;/s);
   assert.match(css, /\.params-list \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/s);
   assert.doesNotMatch(css, /\.params-list \{[^}]*max-height:/s);
+  assert.match(css, /\.field-error:empty, \.status:empty \{ display: none; \}/);
 });

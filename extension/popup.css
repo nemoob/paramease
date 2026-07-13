@@ -83,6 +83,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .undo-banner { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 9px; background: var(--surface-muted); }
 .undo-banner[hidden] { display: none; }
 .status { min-height: 16px; color: var(--muted); }
+.field-error:empty, .status:empty { display: none; }
 .actionbar { margin-top: auto; border-top: 1px solid var(--border); }
 .actionbar > span { color: var(--muted); font-size: 10px; }
 .actionbar button { padding: 0 12px; border: 0; border-radius: 9px; color: var(--text); background: var(--surface-muted); }
