@@ -7,7 +7,7 @@ description: Use when installing or updating the ParamEase Chrome extension from
 
 ## Overview
 
-Install or update ParamEase from `nemoob/paramease` without altering Chrome internals. To install this Agent Skill, use `npx skills add nemoob/paramease --skill install-paramease -g`.
+Install or update ParamEase from the canonical public repository at https://github.com/nemoob/paramease without altering Chrome internals. To install this Agent Skill, use `npx skills add nemoob/paramease --skill install-paramease -g`.
 
 ## Source selection
 
