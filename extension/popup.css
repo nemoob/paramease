@@ -80,10 +80,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .add-form input { width: 100%; padding: 10px; border-radius: 9px; }
 .add-form button { border: 0; border-radius: 9px; color: var(--accent-contrast); background: var(--accent); }
 .field-error { grid-column: 1 / -1; min-height: 16px; margin: 0; color: var(--danger); font-size: 10px; }
-.undo-banner, .status { margin: 10px 0 0; font-size: 11px; }
+.undo-banner { margin: 10px 0 0; font-size: 11px; }
 .undo-banner { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 9px; background: var(--surface-muted); }
 .undo-banner[hidden] { display: none; }
-.status { min-height: 16px; color: var(--muted); }
+.status { position: fixed; top: 58px; left: 50%; z-index: 10; margin: 0; padding: 8px 12px; border-radius: 9px; color: var(--surface); background: var(--text); box-shadow: var(--shadow); font-size: 11px; transform: translateX(-50%); pointer-events: none; }
+.status[data-kind="error"] { color: #ffffff; background: var(--danger); }
 .field-error:empty, .status:empty { display: none; }
 .actionbar { margin-top: auto; border-top: 1px solid var(--border); }
 .actionbar > span { color: var(--muted); font-size: 10px; }

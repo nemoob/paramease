@@ -209,7 +209,7 @@ async function loadPopup({ tabs, storageError = null, share = null }) {
   return { clipboardWrites, document, elements: document.elements, restore, updates };
 }
 
-test("share button shares the ParamEase product homepage", async (t) => {
+test("share button directly copies the ParamEase product homepage", async (t) => {
   const shared = [];
   const environment = await loadPopup({
     tabs: [{ id: 7, url: "https://example.com/?a=1" }],
@@ -219,36 +219,9 @@ test("share button shares the ParamEase product homepage", async (t) => {
 
   await environment.elements["share-button"].dispatch("click");
 
-  assert.deepEqual(shared, [{
-    title: "ParamEase",
-    text: "Tune URL parameters without the mess.",
-    url: "https://paramease.nemoob.cn",
-  }]);
-});
-
-test("share falls back to copying the product homepage", async (t) => {
-  const environment = await loadPopup({
-    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
-  });
-  t.after(environment.restore);
-
-  await environment.elements["share-button"].dispatch("click");
-
+  assert.deepEqual(shared, []);
   assert.deepEqual(environment.clipboardWrites, ["https://paramease.nemoob.cn"]);
-  assert.equal(environment.elements.status.textContent, "产品链接已复制");
-});
-
-test("cancelling system share does not copy or show an error", async (t) => {
-  const environment = await loadPopup({
-    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
-    share: async () => { throw new DOMException("cancelled", "AbortError"); },
-  });
-  t.after(environment.restore);
-
-  await environment.elements["share-button"].dispatch("click");
-
-  assert.deepEqual(environment.clipboardWrites, []);
-  assert.equal(environment.elements.status.textContent, "");
+  assert.equal(environment.elements.status.textContent, "产品链接复制成功");
 });
 
 test("load failure clears and locks the editor against stale apply", async (t) => {

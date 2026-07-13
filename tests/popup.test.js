@@ -39,6 +39,15 @@ test("popup CSS defines all three themes and reduced motion", async () => {
   assert.match(css, /prefers-reduced-motion/);
 });
 
+test("popup shows status messages as a compact floating notice", async () => {
+  const [html, css] = await Promise.all([
+    readFile("extension/popup.html", "utf8"),
+    readFile("extension/popup.css", "utf8"),
+  ]);
+  assert.match(html, /id="status"[^>]*role="status"/);
+  assert.match(css, /\.status \{[^}]*position: fixed;[^}]*top:/s);
+});
+
 test("popup keeps the outer shell fixed and scrolls only the parameter list", async () => {
   const css = await readFile("extension/popup.css", "utf8");
   assert.match(css, /html, body \{[^}]*height: 600px;[^}]*overflow: hidden;/s);

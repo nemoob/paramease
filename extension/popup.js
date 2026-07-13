@@ -255,7 +255,7 @@ async function copyUrl() {
   if (!hasLoadedTab()) return;
   try {
     await navigator.clipboard.writeText(currentUrl());
-    setStatus("链接已复制");
+    setStatus("链接复制成功");
   } catch {
     elements.urlInput.focus();
     elements.urlInput.select();
@@ -264,25 +264,11 @@ async function copyUrl() {
 }
 
 async function shareProduct() {
-  const data = {
-    title: "ParamEase",
-    text: "Tune URL parameters without the mess.",
-    url: PRODUCT_URL,
-  };
-  if (typeof navigator.share === "function") {
-    try {
-      await navigator.share(data);
-      setStatus("产品链接已分享");
-      return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-  }
   try {
     await navigator.clipboard.writeText(PRODUCT_URL);
-    setStatus("产品链接已复制");
+    setStatus("产品链接复制成功");
   } catch {
-    setStatus("分享失败，请访问 paramease.nemoob.cn", "error");
+    setStatus("复制失败，请访问 paramease.nemoob.cn", "error");
   }
 }
 
