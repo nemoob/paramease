@@ -98,6 +98,19 @@ test("buildUrl omits disabled rows while preserving enabled order and fragment",
   assert.equal(buildUrl(url, rows), "https://example.com/path?tag=first&tag=last#part");
 });
 
+test("buildUrl removes the query when every row is disabled", () => {
+  const url = "https://example.com/path?first=%2f&space=hello%20world#part";
+  const rows = parseUrl(url).map((row) => ({ ...row, enabled: false }));
+  assert.equal(buildUrl(url, rows), "https://example.com/path#part");
+});
+
+test("buildUrl keeps raw encoding for unchanged enabled rows beside disabled rows", () => {
+  const url = "https://example.com/?first=%2f&off=x&space=hello%20world";
+  const rows = parseUrl(url);
+  rows[1].enabled = false;
+  assert.equal(buildUrl(url, rows), "https://example.com/?first=%2f&space=hello%20world");
+});
+
 test("row state and change count do not double-count disabled modifications", () => {
   const original = parseUrl("https://example.com/?a=1&b=2");
   const rows = original.map((row) => ({ ...row, enabled: true }));

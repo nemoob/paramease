@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check extension/url-params.js && node --check extension/popup.js && node --check site/app.js && node --test"
+    "check": "node --check extension/url-params.js && node --check extension/timestamp.js && node --check extension/popup.js && node --check site/app.js && node --test"
   },
   "license": "MIT"
 }

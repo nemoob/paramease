@@ -1,6 +1,7 @@
 const TEN_DIGITS = /^\d{10}$/;
 const THIRTEEN_DIGITS = /^\d{13}$/;
 const TIME_LIKE_KEY = /^(?:ts|timestamp|time|starttime|endtime|.*(?:_time|time|_timestamp|timestamp))$/i;
+const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
 
 /**
  * @param {string} key
@@ -27,7 +28,20 @@ export function parseTimestampInput(value) {
   } else if (THIRTEEN_DIGITS.test(input)) {
     milliseconds = Number(input);
   } else {
-    milliseconds = Date.parse(input);
+    const match = input.match(LOCAL_DATE_TIME);
+    if (!match) return null;
+    const [, yearText, monthText, dayText, hourText, minuteText, secondText = "0"] = match;
+    const parts = [yearText, monthText, dayText, hourText, minuteText, secondText].map(Number);
+    const [year, month, day, hour, minute, second] = parts;
+    const date = new Date(year, month - 1, day, hour, minute, second);
+    const valid = date.getFullYear() === year
+      && date.getMonth() === month - 1
+      && date.getDate() === day
+      && date.getHours() === hour
+      && date.getMinutes() === minute
+      && date.getSeconds() === second;
+    if (!valid) return null;
+    milliseconds = date.getTime();
   }
   return Number.isFinite(milliseconds) && !Number.isNaN(new Date(milliseconds).getTime())
     ? milliseconds

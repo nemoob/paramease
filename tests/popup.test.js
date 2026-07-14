@@ -93,8 +93,18 @@ test("parameter working states use the approved explicit treatment", async () =>
 test("timestamp tools fit the fixed popup and recognized rows", async () => {
   const css = await readFile("extension/popup.css", "utf8");
   assert.match(css, /\.timestamp-panel \{[^}]*display: grid;/s);
+  assert.doesNotMatch(css, /\.timestamp-panel \{[^}]*(?:overflow|max-height):/s);
   assert.match(css, /\.timestamp-panel\[hidden\] \{ display: none; \}/);
   assert.match(css, /\.timestamp-grid \{[^}]*grid-template-columns:/s);
   assert.match(css, /\.timestamp-preview \{[^}]*grid-column: 1 \/ -1;/s);
   assert.match(css, /\.fill-current-time \{[^}]*min-height: 28px;/s);
+});
+
+test("small state and timestamp text uses the stronger accessible color", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /--detail-text: #626773;/);
+  assert.match(css, /\.param-row\.is-disabled input \{[^}]*color: var\(--detail-text\);/s);
+  assert.match(css, /\.timestamp-panel-head span, \.current-time \{[^}]*color: var\(--detail-text\);/s);
+  assert.match(css, /\.timestamp-preview \{[^}]*color: var\(--detail-text\);/s);
+  assert.match(css, /\.param-row\.is-disabled \.state-chip \{[^}]*color: var\(--detail-text\);/s);
 });

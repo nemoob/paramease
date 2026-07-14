@@ -68,6 +68,7 @@ test("site uses local assets and exposes all theme previews", async () => {
 
 test("project check validates the site script", async () => {
   const packageJson = JSON.parse(await readFile("package.json", "utf8"));
+  assert.match(packageJson.scripts.check, /node --check extension\/timestamp\.js/);
   assert.match(packageJson.scripts.check, /node --check site\/app\.js/);
 });
 

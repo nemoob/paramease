@@ -44,6 +44,7 @@ const elements = {
   timestampConverterInput: document.getElementById("timestamp-converter-input"),
   timestampConvertButton: document.getElementById("timestamp-convert-button"),
   timestampConverterError: document.getElementById("timestamp-converter-error"),
+  convertedGrid: document.getElementById("converted-grid"),
   convertedTime: document.getElementById("converted-time"),
   convertedSeconds: document.getElementById("converted-seconds"),
   copyConvertedSeconds: document.getElementById("copy-converted-seconds"),
@@ -160,6 +161,12 @@ function createInput(value, label, onInput) {
   return input;
 }
 
+function invalidateRestoreUndo() {
+  if (state.undo?.type !== "restore") return;
+  state.undo = null;
+  elements.undoBanner.hidden = true;
+}
+
 function createParamRow(row) {
   const item = document.createElement("div");
   item.dataset.rowId = row.id;
@@ -170,6 +177,7 @@ function createParamRow(row) {
   toggle.setAttribute("role", "switch");
 
   const keyInput = createInput(row.key, "参数名", (value) => {
+    invalidateRestoreUndo();
     row.key = value;
     markDirty();
     refreshRowState();
@@ -186,6 +194,7 @@ function createParamRow(row) {
     encoded.hidden = preview === value;
   };
   const valueInput = createInput(row.value, "参数值", (value) => {
+    invalidateRestoreUndo();
     row.value = value;
     updateEncoded(value);
     markDirty();
@@ -236,6 +245,7 @@ function createParamRow(row) {
   fillCurrentTime.addEventListener("click", () => {
     const precision = timestampPrecision(row.key, row.value);
     if (!precision) return;
+    invalidateRestoreUndo();
     const values = currentTimestamps();
     row.value = values[precision];
     valueInput.value = row.value;
@@ -263,9 +273,13 @@ function createParamRow(row) {
   }
 
   toggle.addEventListener("click", () => {
+    invalidateRestoreUndo();
     row.enabled = row.enabled === false;
     markDirty();
     renderRows();
+    const replacement = Array.from(elements.paramsList.children)
+      .find(({ dataset }) => dataset.rowId === row.id);
+    (replacement?.children[0] || elements.searchInput).focus();
   });
 
   updateEncoded(row.value);
@@ -345,6 +359,7 @@ function addRow() {
     elements.newKey.focus();
     return;
   }
+  invalidateRestoreUndo();
   state.rows.push({ id: `row-${nextRowId++}`, key: key.trim(), value: elements.newValue.value, enabled: true });
   elements.newKey.value = "";
   elements.newValue.value = "";
@@ -509,11 +524,13 @@ function convertTimestamp() {
   const milliseconds = parseTimestampInput(elements.timestampConverterInput.value);
   if (milliseconds === null) {
     elements.timestampConverterError.textContent = "请输入 10/13 位时间戳或日期时间";
+    elements.convertedGrid.hidden = true;
     elements.timestampConverterInput.focus();
     return;
   }
   const values = currentTimestamps(milliseconds);
   elements.timestampConverterError.textContent = "";
+  elements.convertedGrid.hidden = false;
   elements.convertedTime.value = formatLocalDateTime(milliseconds);
   elements.convertedSeconds.value = values.seconds;
   elements.convertedMilliseconds.value = values.milliseconds;

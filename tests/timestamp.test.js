@@ -22,6 +22,10 @@ test("converts seconds, milliseconds, and ISO local input", () => {
   assert.equal(Number.isFinite(parseTimestampInput("2026-07-14T12:00:00")), true);
   assert.equal(parseTimestampInput("invalid"), null);
   assert.equal(parseTimestampInput(""), null);
+  assert.equal(parseTimestampInput("2026"), null);
+  assert.equal(parseTimestampInput("0"), null);
+  assert.equal(parseTimestampInput("12"), null);
+  assert.equal(parseTimestampInput("2026-02-30T12:00:00"), null);
 });
 
 test("generates current values from an injected clock", () => {

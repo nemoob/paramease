@@ -16,6 +16,7 @@ const ELEMENT_TAGS = {
   "timestamp-convert-button": "button",
   "timestamp-converter-error": "p",
   "converted-time": "input",
+  "converted-grid": "div",
   "converted-seconds": "input",
   "copy-converted-seconds": "button",
   "converted-milliseconds": "input",
@@ -125,6 +126,7 @@ class FakeDocument {
     );
     this.elements["theme-panel"].hidden = true;
     this.elements["timestamp-panel"].hidden = true;
+    this.elements["converted-grid"].hidden = true;
     this.elements["import-panel"].hidden = true;
     this.elements["undo-banner"].hidden = true;
     this.elements["copy-button"].disabled = true;
@@ -161,7 +163,7 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
   const updates = [];
   const clipboardWrites = [];
   let queryIndex = 0;
-  const globals = ["document", "window", "chrome", "navigator"];
+  const globals = ["document", "window", "chrome", "navigator", "setInterval", "clearInterval"];
   const descriptors = new Map(
     globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
   );
@@ -185,6 +187,8 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
     },
     ...(share ? { share } : {}),
   };
+  const clearedIntervals = [];
+  const intervalHandle = { unref() {} };
 
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: document },
@@ -220,6 +224,8 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
       configurable: true,
       value: navigatorValue,
     },
+    setInterval: { configurable: true, value: () => intervalHandle },
+    clearInterval: { configurable: true, value: (handle) => clearedIntervals.push(handle) },
   });
 
   try {
@@ -232,7 +238,7 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
     throw error;
   }
 
-  return { clipboardWrites, document, elements: document.elements, restore, updates };
+  return { clearedIntervals, clipboardWrites, document, elements: document.elements, restore, updates };
 }
 
 test("share button directly copies the ParamEase product homepage", async (t) => {
@@ -467,6 +473,18 @@ test("disabling and re-enabling a parameter updates preview and state", async (t
   assert.equal(elements["apply-button"].disabled, true);
 });
 
+test("row switch keeps keyboard focus after the list re-renders", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  const toggle = elements["params-list"].children[0].children[0];
+  toggle.focus();
+  await toggle.dispatch("click");
+
+  assert.equal(document.activeElement, elements["params-list"].children[0].children[0]);
+});
+
 test("modified and added rows expose explicit states", async (t) => {
   const environment = await loadPopup({
     tabs: [{ id: 7, url: "https://example.com/?a=1" }],
@@ -509,11 +527,27 @@ test("restore original is immediate and undo restores the working snapshot", asy
   assert.equal(elements.status.textContent, "已撤销恢复");
 });
 
+test("editing after restore invalidates the old restore undo snapshot", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["params-list"].children[0].children[0].dispatch("click");
+  await elements["restore-button"].dispatch("click");
+  const valueInput = elements["params-list"].children[0].children[2].children[0];
+  valueInput.value = "new";
+  await valueInput.dispatch("input");
+
+  assert.equal(elements["undo-banner"].hidden, true);
+  await elements["undo-button"].dispatch("click");
+  assert.equal(elements["url-input"].value, "https://example.com/?a=new");
+});
+
 test("timestamp panel shows, copies, converts, and closes local values", async (t) => {
   const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
   t.after(environment.restore);
 
-  const { clipboardWrites, elements } = environment;
+  const { clearedIntervals, clipboardWrites, elements } = environment;
   await elements["timestamp-button"].dispatch("click");
   assert.equal(elements["timestamp-panel"].hidden, false);
   assert.equal(elements["timestamp-seconds"].value.length, 10);
@@ -528,9 +562,11 @@ test("timestamp panel shows, copies, converts, and closes local values", async (
   assert.equal(elements["converted-seconds"].value, "1720958400");
   assert.equal(elements["converted-milliseconds"].value, "1720958400000");
   assert.match(elements["converted-time"].value, /^\d{4}-\d{2}-\d{2}/);
+  assert.equal(elements["converted-grid"].hidden, false);
 
   await elements["timestamp-button"].dispatch("click");
   assert.equal(elements["timestamp-panel"].hidden, true);
+  assert.equal(clearedIntervals.length, 1);
 });
 
 test("timestamp converter rejects invalid input without changing the URL", async (t) => {
@@ -543,6 +579,7 @@ test("timestamp converter rejects invalid input without changing the URL", async
   await elements["timestamp-convert-button"].dispatch("click");
 
   assert.equal(elements["timestamp-converter-error"].textContent, "请输入 10/13 位时间戳或日期时间");
+  assert.equal(elements["converted-grid"].hidden, true);
   assert.equal(document.activeElement, elements["timestamp-converter-input"]);
   assert.equal(elements["url-input"].value, "https://example.com/?a=1");
   await elements["timestamp-button"].dispatch("click");
@@ -550,7 +587,7 @@ test("timestamp converter rejects invalid input without changing the URL", async
 
 test("time-like rows preview and fill timestamps without misidentifying numeric IDs", async (t) => {
   const environment = await loadPopup({
-    tabs: [{ id: 7, url: "https://example.com/?timestamp=1720958400&uid=1720958400" }],
+    tabs: [{ id: 7, url: "https://example.com/?timestamp=1720958400&uid=1720958400&endTime=1720958400000" }],
   });
   t.after(environment.restore);
 
@@ -562,6 +599,11 @@ test("time-like rows preview and fill timestamps without misidentifying numeric 
   assert.equal(timestampPreview.hidden, false);
   assert.match(timestampPreview.children[0].textContent, /^\d{4}-\d{2}-\d{2}/);
   assert.equal(uidPreview.hidden, true);
+
+  const millisecondWrap = elements["params-list"].children[2].children[2];
+  const millisecondPreview = millisecondWrap.children.find(({ className }) => className === "timestamp-preview");
+  await millisecondPreview.children[1].dispatch("click");
+  assert.match(millisecondWrap.children[0].value, /^\d{13}$/);
 
   await timestampPreview.children[1].dispatch("click");
   assert.match(timestampWrap.children[0].value, /^\d{10}$/);
