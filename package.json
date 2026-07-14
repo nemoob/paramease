@@ -1,6 +1,6 @@
 {
   "name": "paramease",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Search, batch import, edit, add, and remove URL query parameters from a Chrome popup.",
   "type": "module",

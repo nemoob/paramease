@@ -209,7 +209,7 @@ git commit -m "feat: add parameter value copy action"
 - Consumes: existing version equality test and fixed release download links.
 - Produces: consistent `0.2.1` metadata, documentation, website download links, and release ZIP.
 
-- [ ] **Step 1: Write failing v0.2.1 contracts**
+- [x] **Step 1: Write failing v0.2.1 contracts**
 
 Change the expected version in `tests/manifest.test.js`:
 
@@ -219,13 +219,13 @@ assert.equal(manifest.version, "0.2.1");
 
 Change release URLs and labels in `tests/community.test.js` and `tests/site.test.js` from `v0.2.0` to `v0.2.1`.
 
-- [ ] **Step 2: Run version tests and verify RED**
+- [x] **Step 2: Run version tests and verify RED**
 
 Run: `node --test tests/manifest.test.js tests/community.test.js tests/site.test.js`
 
 Expected: FAIL because metadata and download links still reference `0.2.0`.
 
-- [ ] **Step 3: Update release metadata and documentation**
+- [x] **Step 3: Update release metadata and documentation**
 
 Set `package.json.version` and `extension/manifest.json.version` to `0.2.1`. Update README and `site/install.html` download URLs and labels to `v0.2.1`.
 
@@ -243,13 +243,13 @@ Add this usage text under parameter editing:
 
 Add the same capability to the Chrome Web Store detailed feature list without changing privacy declarations or permissions.
 
-- [ ] **Step 4: Run the full repository check**
+- [x] **Step 4: Run the full repository check**
 
 Run: `npm run check && git diff --check`
 
 Expected: all tests PASS with zero failures and no whitespace errors.
 
-- [ ] **Step 5: Build and verify the v0.2.1 ZIP**
+- [x] **Step 5: Build and verify the v0.2.1 ZIP**
 
 ```sh
 rm -f dist/paramease-v0.2.1.zip
@@ -261,7 +261,7 @@ shasum -a 256 dist/paramease-v0.2.1.zip
 
 Expected: no archive errors; root manifest reports version `0.2.1` and permissions `activeTab`, `storage`.
 
-- [ ] **Step 6: Commit the release metadata**
+- [x] **Step 6: Commit the release metadata**
 
 ```sh
 git add package.json extension/manifest.json README.md docs/usage.zh-CN.md docs/chrome-web-store-listing.zh-CN.md site/install.html tests/manifest.test.js tests/community.test.js tests/site.test.js

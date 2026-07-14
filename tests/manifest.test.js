@@ -12,7 +12,7 @@ test("manifest uses MV3 and only the approved permissions", async () => {
     readFile(path.join(root, "package.json"), "utf8").then(JSON.parse),
   ]);
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "0.2.0");
+  assert.equal(manifest.version, "0.2.1");
   assert.equal(packageJson.version, manifest.version);
   assert.deepEqual(manifest.permissions, ["activeTab", "storage"]);
   assert.equal(manifest.action.default_popup, "popup.html");
