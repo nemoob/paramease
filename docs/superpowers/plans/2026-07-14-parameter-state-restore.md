@@ -114,7 +114,7 @@ git commit -m "feat: add parameter working-state helpers"
 - Consumes: `getRowState()`, `countRowChanges()`, existing `buildUrl()`, and the existing undo banner.
 - Produces: `state.originalRows`, per-row `enabled`, `toggle-row-*` controls, `restore-button`, `undo-message`, and a single `state.undo` record.
 
-- [ ] **Step 1: Extend the fake DOM and write failing behavior tests**
+- [x] **Step 1: Extend the fake DOM and write failing behavior tests**
 
 Add `restore-button` and `undo-message` to `ELEMENT_TAGS`. Update row child indices for the new leading switch. Add tests that:
 
@@ -169,13 +169,13 @@ test("restore original is immediate and undo restores the working snapshot", asy
 });
 ```
 
-- [ ] **Step 2: Run popup behavior tests and verify RED**
+- [x] **Step 2: Run popup behavior tests and verify RED**
 
 Run: `node --test tests/popup-behavior.test.js`
 
 Expected: FAIL because the switch, restore controls, and row state labels do not exist.
 
-- [ ] **Step 3: Implement baseline-derived state and one undo record**
+- [x] **Step 3: Implement baseline-derived state and one undo record**
 
 Import the two helpers. Extend state with `originalRows: []` and `undo: null`. On load:
 
@@ -224,13 +224,13 @@ state.undo = {
 
 `restoreOriginal()` snapshots working rows, clones `state.originalRows` with `enabled: true`, re-renders, and shows `已恢复原始链接`. `undoLastAction()` branches on `state.undo.type` and preserves the existing delete behavior.
 
-- [ ] **Step 4: Run popup behavior tests and verify GREEN**
+- [x] **Step 4: Run popup behavior tests and verify GREEN**
 
 Run: `node --test tests/popup-behavior.test.js`
 
 Expected: all behavior tests PASS.
 
-- [ ] **Step 5: Commit popup behavior**
+- [x] **Step 5: Commit popup behavior**
 
 ```sh
 git add extension/popup.html extension/popup.js tests/popup-behavior.test.js docs/superpowers/plans/2026-07-14-parameter-state-restore.md

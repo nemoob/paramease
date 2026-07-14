@@ -1,7 +1,9 @@
 import {
   buildUrl,
+  countRowChanges,
   encodeParamValue,
   filterRows,
+  getRowState,
   parseImportInput,
   parseUrl,
   validateNewParamKey,
@@ -14,9 +16,10 @@ const PRODUCT_URL = "https://paramease.nemoob.cn";
 const state = {
   tabId: null,
   originalUrl: "",
+  originalRows: [],
   rows: [],
   dirty: false,
-  deleted: null,
+  undo: null,
   theme: "precision",
 };
 
@@ -44,7 +47,9 @@ const elements = {
   addError: document.getElementById("add-error"),
   summary: document.getElementById("summary"),
   undoBanner: document.getElementById("undo-banner"),
+  undoMessage: document.getElementById("undo-message"),
   undoButton: document.getElementById("undo-button"),
+  restoreButton: document.getElementById("restore-button"),
   status: document.getElementById("status"),
   copyButton: document.getElementById("copy-button"),
   applyButton: document.getElementById("apply-button"),
@@ -81,9 +86,10 @@ function closeImportPanel() {
 function clearEditorState() {
   state.tabId = null;
   state.originalUrl = "";
+  state.originalRows = [];
   state.rows = [];
   state.dirty = false;
-  state.deleted = null;
+  state.undo = null;
   nextRowId = 0;
   elements.searchInput.value = "";
   elements.importInput.value = "";
@@ -94,6 +100,7 @@ function clearEditorState() {
   elements.newValue.value = "";
   elements.addError.textContent = "";
   elements.undoBanner.hidden = true;
+  elements.restoreButton.disabled = true;
   elements.copyButton.disabled = true;
   elements.applyButton.disabled = true;
   setEditorDisabled(true);
@@ -103,20 +110,16 @@ function clearEditorState() {
 }
 
 function markDirty() {
-  const originalRows = hasLoadedTab() ? parseUrl(state.originalUrl) : [];
-  state.dirty = hasLoadedTab() && (
-    state.rows.length !== originalRows.length
-    || state.rows.some(({ key, value }, index) =>
-      key !== originalRows[index].key || value !== originalRows[index].value,
-    )
-  );
+  state.dirty = hasLoadedTab() && countRowChanges(state.originalRows, state.rows) > 0;
   elements.applyButton.disabled = !state.dirty;
+  elements.restoreButton.disabled = !state.dirty;
   renderSummary();
   renderUrlPreview();
 }
 
 function renderSummary() {
-  elements.summary.textContent = `共 ${state.rows.length} 个参数${state.dirty ? " · 有修改" : ""}`;
+  const changeCount = countRowChanges(state.originalRows, state.rows);
+  elements.summary.textContent = `共 ${state.rows.length} 个参数${changeCount ? ` · ${changeCount} 项改动` : ""}`;
 }
 
 function renderUrlPreview() {
@@ -134,12 +137,17 @@ function createInput(value, label, onInput) {
 
 function createParamRow(row) {
   const item = document.createElement("div");
-  item.className = "param-row";
   item.dataset.rowId = row.id;
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "row-switch";
+  toggle.setAttribute("role", "switch");
 
   const keyInput = createInput(row.key, "参数名", (value) => {
     row.key = value;
     markDirty();
+    refreshRowState();
   });
 
   const valueWrap = document.createElement("div");
@@ -155,6 +163,7 @@ function createParamRow(row) {
     row.value = value;
     updateEncoded(value);
     markDirty();
+    refreshRowState();
   });
 
   const copyValue = document.createElement("button");
@@ -173,8 +182,37 @@ function createParamRow(row) {
     }
   });
 
+  const rowMeta = document.createElement("div");
+  rowMeta.className = "row-meta";
+  const originalValue = document.createElement("span");
+  originalValue.className = "original-value";
+  const stateChip = document.createElement("span");
+  stateChip.className = "state-chip";
+  rowMeta.append(originalValue, stateChip);
+
+  function refreshRowState() {
+    const rowState = getRowState(row, state.originalRows);
+    const original = state.originalRows.find(({ id }) => id === row.id);
+    item.className = `param-row is-${rowState}`;
+    toggle.setAttribute("aria-checked", String(row.enabled !== false));
+    toggle.setAttribute("aria-label", `${row.enabled === false ? "启用" : "禁用"}参数 ${row.key || "空参数名"}`);
+    stateChip.textContent = {
+      modified: "已修改",
+      added: "已新增",
+      disabled: "已禁用",
+    }[rowState] || "";
+    originalValue.textContent = rowState === "modified" && original ? `原值：${original.value}` : "";
+    rowMeta.hidden = rowState === "unchanged";
+  }
+
+  toggle.addEventListener("click", () => {
+    row.enabled = row.enabled === false;
+    markDirty();
+    renderRows();
+  });
+
   updateEncoded(row.value);
-  valueWrap.append(valueInput, copyValue, encoded);
+  valueWrap.append(valueInput, copyValue, encoded, rowMeta);
 
   const remove = document.createElement("button");
   remove.type = "button";
@@ -183,7 +221,8 @@ function createParamRow(row) {
   remove.setAttribute("aria-label", `删除参数 ${row.key || "空参数名"}`);
   remove.addEventListener("click", () => deleteRow(row.id));
 
-  item.append(keyInput, valueWrap, remove);
+  refreshRowState();
+  item.append(toggle, keyInput, valueWrap, remove);
   return item;
 }
 
@@ -198,7 +237,8 @@ function deleteRow(rowId) {
   const index = state.rows.findIndex(({ id }) => id === rowId);
   if (index < 0) return;
   const [row] = state.rows.splice(index, 1);
-  state.deleted = { row, index };
+  state.undo = { type: "delete", row, index };
+  elements.undoMessage.textContent = "参数已删除";
   elements.undoBanner.hidden = false;
   markDirty();
   renderRows();
@@ -206,18 +246,36 @@ function deleteRow(rowId) {
   elements.undoButton.focus();
 }
 
-function undoDelete() {
-  if (!state.deleted) return;
-  const { row, index } = state.deleted;
-  state.rows.splice(index, 0, row);
-  state.deleted = null;
+function undoLastAction() {
+  if (!state.undo) return;
+  const action = state.undo;
+  state.undo = null;
   elements.undoBanner.hidden = true;
+  if (action.type === "delete") {
+    state.rows.splice(action.index, 0, action.row);
+  } else {
+    state.rows = action.rows.map((row) => ({ ...row }));
+  }
   markDirty();
   renderRows();
-  setStatus("已撤销删除");
-  const restoredRow = Array.from(elements.paramsList.children)
-    .find(({ dataset }) => dataset.rowId === row.id);
-  (restoredRow?.querySelector("input") || elements.searchInput).focus();
+  setStatus(action.type === "delete" ? "已撤销删除" : "已撤销恢复");
+  if (action.type === "delete") {
+    const restoredRow = Array.from(elements.paramsList.children)
+      .find(({ dataset }) => dataset.rowId === action.row.id);
+    (restoredRow?.querySelector("input") || elements.searchInput).focus();
+  }
+}
+
+function restoreOriginal() {
+  if (!state.dirty) return;
+  state.undo = { type: "restore", rows: state.rows.map((row) => ({ ...row })) };
+  state.rows = state.originalRows.map((row) => ({ ...row, enabled: true }));
+  elements.undoMessage.textContent = "已恢复原始链接";
+  elements.undoBanner.hidden = false;
+  markDirty();
+  renderRows();
+  setStatus("已恢复原始链接，可撤销");
+  elements.undoButton.focus();
 }
 
 function addRow() {
@@ -229,7 +287,7 @@ function addRow() {
     elements.newKey.focus();
     return;
   }
-  state.rows.push({ id: `row-${nextRowId++}`, key: key.trim(), value: elements.newValue.value });
+  state.rows.push({ id: `row-${nextRowId++}`, key: key.trim(), value: elements.newValue.value, enabled: true });
   elements.newKey.value = "";
   elements.newValue.value = "";
   markDirty();
@@ -251,13 +309,13 @@ function importRows(mode) {
   }
 
   if (mode === "replace") {
-    state.rows = importedRows.map(({ key, value }, index) => ({ id: `row-${index}`, key, value }));
+    state.rows = importedRows.map(({ key, value }, index) => ({ id: `row-${index}`, key, value, enabled: true }));
     nextRowId = state.rows.length;
   } else {
-    state.rows.push(...importedRows.map(({ key, value }) => ({ id: `row-${nextRowId++}`, key, value })));
+    state.rows.push(...importedRows.map(({ key, value }) => ({ id: `row-${nextRowId++}`, key, value, enabled: true })));
   }
 
-  state.deleted = null;
+  state.undo = null;
   elements.undoBanner.hidden = true;
   elements.searchInput.value = "";
   elements.importInput.value = "";
@@ -308,10 +366,11 @@ async function loadCurrentTab() {
   if (!SUPPORTED_PROTOCOLS.has(url.protocol)) throw new Error("当前页面不支持 URL 参数编辑");
   state.tabId = tab.id;
   state.originalUrl = tab.url;
-  state.rows = parseUrl(tab.url);
+  state.originalRows = parseUrl(tab.url);
+  state.rows = state.originalRows.map((row) => ({ ...row, enabled: true }));
   nextRowId = state.rows.length;
   state.dirty = false;
-  state.deleted = null;
+  state.undo = null;
   elements.importInput.value = "";
   elements.importError.textContent = "";
   elements.importInput.setAttribute("aria-invalid", "false");
@@ -319,6 +378,7 @@ async function loadCurrentTab() {
   elements.undoBanner.hidden = true;
   elements.copyButton.disabled = false;
   elements.applyButton.disabled = true;
+  elements.restoreButton.disabled = true;
   setEditorDisabled(false);
   renderRows();
   renderSummary();
@@ -370,7 +430,8 @@ function bindEvents() {
   elements.importMergeButton.addEventListener("click", () => importRows("merge"));
   elements.importReplaceButton.addEventListener("click", () => importRows("replace"));
   elements.addForm.addEventListener("submit", (event) => { event.preventDefault(); addRow(); });
-  elements.undoButton.addEventListener("click", undoDelete);
+  elements.undoButton.addEventListener("click", undoLastAction);
+  elements.restoreButton.addEventListener("click", restoreOriginal);
   elements.shareButton.addEventListener("click", shareProduct);
   elements.copyButton.addEventListener("click", copyUrl);
   elements.applyButton.addEventListener("click", applyUrl);
