@@ -143,6 +143,7 @@ function createParamRow(row) {
   });
 
   const valueWrap = document.createElement("div");
+  valueWrap.className = "value-wrap";
   const encoded = document.createElement("div");
   encoded.className = "encoded";
   const updateEncoded = (value) => {
@@ -155,8 +156,25 @@ function createParamRow(row) {
     updateEncoded(value);
     markDirty();
   });
+
+  const copyValue = document.createElement("button");
+  copyValue.type = "button";
+  copyValue.className = "copy-value-button";
+  copyValue.textContent = "复制";
+  copyValue.setAttribute("aria-label", `复制参数 ${row.key || "空参数名"} 的值`);
+  copyValue.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(row.value);
+      setStatus("参数值已复制");
+    } catch {
+      valueInput.focus();
+      valueInput.select();
+      setStatus("复制失败，请手动复制", "error");
+    }
+  });
+
   updateEncoded(row.value);
-  valueWrap.append(valueInput, encoded);
+  valueWrap.append(valueInput, copyValue, encoded);
 
   const remove = document.createElement("button");
   remove.type = "button";

@@ -70,3 +70,10 @@ test("popup uses the approved readable typography scale", async () => {
   assert.match(css, /\.table-head \{[^}]*font-size: 11px;/s);
   assert.match(css, /\.actionbar > span \{[^}]*font-size: 12px;/s);
 });
+
+test("parameter values reserve an inline copy action", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.value-wrap \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/s);
+  assert.match(css, /\.value-wrap \.encoded \{[^}]*grid-column: 1 \/ -1;/s);
+  assert.match(css, /\.copy-value-button \{[^}]*min-width: 42px;/s);
+});

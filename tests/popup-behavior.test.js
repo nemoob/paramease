@@ -137,7 +137,7 @@ class FakeDocument {
 
 let moduleSequence = 0;
 
-async function loadPopup({ tabs, storageError = null, share = null }) {
+async function loadPopup({ tabs, storageError = null, clipboardError = null, share = null }) {
   const document = new FakeDocument();
   const updates = [];
   const clipboardWrites = [];
@@ -160,6 +160,7 @@ async function loadPopup({ tabs, storageError = null, share = null }) {
   const navigatorValue = {
     clipboard: {
       async writeText(value) {
+        if (clipboardError) throw clipboardError;
         clipboardWrites.push(value);
       },
     },
@@ -228,6 +229,56 @@ test("share button directly copies the ParamEase product homepage", async (t) =>
   assert.deepEqual(shared, []);
   assert.deepEqual(environment.clipboardWrites, ["https://paramease.nemoob.cn"]);
   assert.equal(environment.elements.status.textContent, "产品链接复制成功");
+});
+
+test("parameter row copies its current decoded value", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?title=%E4%B8%AD%E5%89%A7" }],
+  });
+  t.after(environment.restore);
+
+  const { clipboardWrites, elements } = environment;
+  const valueWrap = elements["params-list"].children[0].children[1];
+  const valueInput = valueWrap.children[0];
+  valueInput.value = "新中剧 + 1";
+  await valueInput.dispatch("input");
+  await valueWrap.children[1].dispatch("click");
+
+  assert.deepEqual(clipboardWrites, ["新中剧 + 1"]);
+  assert.equal(elements.status.textContent, "参数值已复制");
+  assert.equal(elements["apply-button"].disabled, false);
+});
+
+test("parameter value copy failure selects the editable value", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?token=abc" }],
+    clipboardError: new Error("clipboard unavailable"),
+  });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  const valueWrap = elements["params-list"].children[0].children[1];
+  const valueInput = valueWrap.children[0];
+  await valueWrap.children[1].dispatch("click");
+
+  assert.equal(document.activeElement, valueInput);
+  assert.equal(valueInput.selected, true);
+  assert.equal(elements.status.textContent, "复制失败，请手动复制");
+  assert.equal(elements.status.dataset.kind, "error");
+});
+
+test("parameter row can copy an empty value", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?empty=" }],
+  });
+  t.after(environment.restore);
+
+  const { clipboardWrites, elements } = environment;
+  const valueWrap = elements["params-list"].children[0].children[1];
+  await valueWrap.children[1].dispatch("click");
+
+  assert.deepEqual(clipboardWrites, [""]);
+  assert.equal(elements.status.textContent, "参数值已复制");
 });
 
 test("batch import merges a query string into the current parameters", async (t) => {

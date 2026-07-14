@@ -80,6 +80,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .param-row { min-height: 66px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .param-row:last-child { border-bottom: 0; }
 .param-row input { min-width: 0; width: 100%; border: 0; background: transparent; color: var(--text); }
+.value-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; min-width: 0; }
+.value-wrap .encoded { grid-column: 1 / -1; }
+.copy-value-button { min-width: 42px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 8px; color: var(--muted); background: var(--surface-muted); font-size: 11px; }
 .param-row .encoded { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .delete-button { border: 0; border-radius: 10px; color: var(--danger); background: var(--surface-muted); }
 .empty-state { padding: 32px 18px; color: var(--muted); text-align: center; }
