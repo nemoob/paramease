@@ -6,6 +6,8 @@ test("popup exposes every required control and no remote assets", async () => {
   const html = await readFile("extension/popup.html", "utf8");
   for (const id of [
     "share-button",
+    "timestamp-button",
+    "timestamp-panel",
     "theme-button",
     "theme-panel",
     "url-input",
@@ -76,4 +78,33 @@ test("parameter values reserve an inline copy action", async () => {
   assert.match(css, /\.value-wrap \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/s);
   assert.match(css, /\.value-wrap \.encoded \{[^}]*grid-column: 1 \/ -1;/s);
   assert.match(css, /\.copy-value-button \{[^}]*min-width: 42px;/s);
+});
+
+test("parameter working states use the approved explicit treatment", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.table-head, \.param-row \{[^}]*grid-template-columns: 36px \.75fr 1\.35fr 48px;/s);
+  assert.match(css, /\.row-switch \{[^}]*border-radius: 999px;/s);
+  assert.match(css, /\.param-row\.is-disabled input \{[^}]*text-decoration: line-through;/s);
+  assert.match(css, /\.state-chip \{[^}]*font-size: 10px;/s);
+  assert.match(css, /\.param-row\.is-modified/);
+  assert.match(css, /\.row-meta \{[^}]*grid-column: 1 \/ -1;/s);
+});
+
+test("timestamp tools fit the fixed popup and recognized rows", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.timestamp-panel \{[^}]*display: grid;/s);
+  assert.doesNotMatch(css, /\.timestamp-panel \{[^}]*(?:overflow|max-height):/s);
+  assert.match(css, /\.timestamp-panel\[hidden\] \{ display: none; \}/);
+  assert.match(css, /\.timestamp-grid \{[^}]*grid-template-columns:/s);
+  assert.match(css, /\.timestamp-preview \{[^}]*grid-column: 1 \/ -1;/s);
+  assert.match(css, /\.fill-current-time \{[^}]*min-height: 28px;/s);
+});
+
+test("small state and timestamp text uses the stronger accessible color", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /--detail-text: #626773;/);
+  assert.match(css, /\.param-row\.is-disabled input \{[^}]*color: var\(--detail-text\);/s);
+  assert.match(css, /\.timestamp-panel-head span, \.current-time \{[^}]*color: var\(--detail-text\);/s);
+  assert.match(css, /\.timestamp-preview \{[^}]*color: var\(--detail-text\);/s);
+  assert.match(css, /\.param-row\.is-disabled \.state-chip \{[^}]*color: var\(--detail-text\);/s);
 });

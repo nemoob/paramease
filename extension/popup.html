@@ -14,6 +14,12 @@
           <h1 id="app-title">ParamEase</h1>
         </div>
         <div class="topbar-actions">
+          <button id="timestamp-button" class="icon-button" type="button" aria-label="打开时间戳工具" aria-controls="timestamp-panel" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"></circle>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+          </button>
           <button id="share-button" class="icon-button" type="button" aria-label="复制 ParamEase 产品链接" title="复制 ParamEase 产品链接">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="18" cy="5" r="2.5"></circle>
@@ -25,6 +31,41 @@
           <button id="theme-button" class="icon-button" type="button" aria-label="选择主题" aria-expanded="false">⚙</button>
         </div>
       </header>
+
+      <section id="timestamp-panel" class="timestamp-panel" aria-label="本地时间戳工具" hidden>
+        <div class="timestamp-panel-head">
+          <strong>本地时间戳</strong>
+          <span id="timestamp-timezone"></span>
+        </div>
+        <output id="current-time" class="current-time"></output>
+        <div class="timestamp-grid">
+          <label for="timestamp-seconds">当前秒级</label>
+          <input id="timestamp-seconds" type="text" readonly>
+          <button id="copy-timestamp-seconds" type="button">复制</button>
+          <label for="timestamp-milliseconds">当前毫秒级</label>
+          <input id="timestamp-milliseconds" type="text" readonly>
+          <button id="copy-timestamp-milliseconds" type="button">复制</button>
+        </div>
+        <div class="timestamp-converter">
+          <label for="timestamp-converter-input">时间戳或日期时间</label>
+          <div>
+            <input id="timestamp-converter-input" type="text" placeholder="1720958400 或 2026-07-14 12:00:00">
+            <button id="timestamp-convert-button" type="button">转换</button>
+          </div>
+          <p id="timestamp-converter-error" class="field-error" aria-live="polite"></p>
+        </div>
+        <div id="converted-grid" class="timestamp-grid converted-grid" hidden>
+          <label for="converted-time">本地时间</label>
+          <input id="converted-time" type="text" readonly>
+          <span></span>
+          <label for="converted-seconds">秒级</label>
+          <input id="converted-seconds" type="text" readonly>
+          <button id="copy-converted-seconds" type="button">复制</button>
+          <label for="converted-milliseconds">毫秒级</label>
+          <input id="converted-milliseconds" type="text" readonly>
+          <button id="copy-converted-milliseconds" type="button">复制</button>
+        </div>
+      </section>
 
       <section id="theme-panel" class="theme-panel" aria-label="外观主题" hidden>
         <label><input type="radio" name="theme" value="precision"> Precision</label>
@@ -43,6 +84,7 @@
         </div>
 
         <div class="table-head">
+          <span aria-hidden="true"></span>
           <span>参数名</span>
           <span>参数值</span>
           <button id="import-toggle" type="button" aria-controls="import-panel" aria-expanded="false">导入</button>
@@ -75,7 +117,7 @@
         </form>
 
         <aside id="undo-banner" class="undo-banner" hidden>
-          <span>参数已删除</span>
+          <span id="undo-message">参数已删除</span>
           <button id="undo-button" type="button">撤销</button>
         </aside>
 
@@ -85,6 +127,7 @@
       <footer class="actionbar">
         <span id="summary">共 0 个参数</span>
         <div>
+          <button id="restore-button" type="button" disabled>恢复原始</button>
           <button id="copy-button" type="button" disabled>复制链接</button>
           <button id="apply-button" class="primary" type="button" disabled>应用并刷新</button>
         </div>

@@ -3,7 +3,24 @@ import assert from "node:assert/strict";
 
 const ELEMENT_TAGS = {
   "share-button": "button",
+  "timestamp-button": "button",
   "theme-button": "button",
+  "timestamp-panel": "section",
+  "timestamp-timezone": "span",
+  "current-time": "output",
+  "timestamp-seconds": "input",
+  "copy-timestamp-seconds": "button",
+  "timestamp-milliseconds": "input",
+  "copy-timestamp-milliseconds": "button",
+  "timestamp-converter-input": "input",
+  "timestamp-convert-button": "button",
+  "timestamp-converter-error": "p",
+  "converted-time": "input",
+  "converted-grid": "div",
+  "converted-seconds": "input",
+  "copy-converted-seconds": "button",
+  "converted-milliseconds": "input",
+  "copy-converted-milliseconds": "button",
   "theme-panel": "section",
   "url-input": "input",
   "search-input": "input",
@@ -23,7 +40,9 @@ const ELEMENT_TAGS = {
   "add-error": "p",
   summary: "span",
   "undo-banner": "aside",
+  "undo-message": "span",
   "undo-button": "button",
+  "restore-button": "button",
   status: "p",
   "copy-button": "button",
   "apply-button": "button",
@@ -106,6 +125,8 @@ class FakeDocument {
       Object.entries(ELEMENT_TAGS).map(([id, tagName]) => [id, new FakeElement(this, tagName, id)]),
     );
     this.elements["theme-panel"].hidden = true;
+    this.elements["timestamp-panel"].hidden = true;
+    this.elements["converted-grid"].hidden = true;
     this.elements["import-panel"].hidden = true;
     this.elements["undo-banner"].hidden = true;
     this.elements["copy-button"].disabled = true;
@@ -142,7 +163,7 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
   const updates = [];
   const clipboardWrites = [];
   let queryIndex = 0;
-  const globals = ["document", "window", "chrome", "navigator"];
+  const globals = ["document", "window", "chrome", "navigator", "setInterval", "clearInterval"];
   const descriptors = new Map(
     globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
   );
@@ -166,6 +187,8 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
     },
     ...(share ? { share } : {}),
   };
+  const clearedIntervals = [];
+  const intervalHandle = { unref() {} };
 
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: document },
@@ -201,6 +224,8 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
       configurable: true,
       value: navigatorValue,
     },
+    setInterval: { configurable: true, value: () => intervalHandle },
+    clearInterval: { configurable: true, value: (handle) => clearedIntervals.push(handle) },
   });
 
   try {
@@ -213,7 +238,7 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
     throw error;
   }
 
-  return { clipboardWrites, document, elements: document.elements, restore, updates };
+  return { clearedIntervals, clipboardWrites, document, elements: document.elements, restore, updates };
 }
 
 test("share button directly copies the ParamEase product homepage", async (t) => {
@@ -238,7 +263,7 @@ test("parameter row copies its current decoded value", async (t) => {
   t.after(environment.restore);
 
   const { clipboardWrites, elements } = environment;
-  const valueWrap = elements["params-list"].children[0].children[1];
+  const valueWrap = elements["params-list"].children[0].children[2];
   const valueInput = valueWrap.children[0];
   valueInput.value = "新中剧 + 1";
   await valueInput.dispatch("input");
@@ -257,7 +282,7 @@ test("parameter value copy failure selects the editable value", async (t) => {
   t.after(environment.restore);
 
   const { document, elements } = environment;
-  const valueWrap = elements["params-list"].children[0].children[1];
+  const valueWrap = elements["params-list"].children[0].children[2];
   const valueInput = valueWrap.children[0];
   await valueWrap.children[1].dispatch("click");
 
@@ -274,7 +299,7 @@ test("parameter row can copy an empty value", async (t) => {
   t.after(environment.restore);
 
   const { clipboardWrites, elements } = environment;
-  const valueWrap = elements["params-list"].children[0].children[1];
+  const valueWrap = elements["params-list"].children[0].children[2];
   await valueWrap.children[1].dispatch("click");
 
   assert.deepEqual(clipboardWrites, [""]);
@@ -315,6 +340,25 @@ test("batch import can replace all parameters from a full URL", async (t) => {
   assert.equal(elements["url-input"].value, "https://example.com/?tag=first&tag=last");
   assert.equal(elements.status.textContent, "已替换为 2 个参数");
   assert.equal(elements["apply-button"].disabled, false);
+});
+
+test("adding after replace uses a fresh row identity", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1&b=2&c=3" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["import-toggle"].dispatch("click");
+  elements["import-input"].value = "x=1";
+  await elements["import-replace-button"].dispatch("click");
+  elements["new-key"].value = "new";
+  elements["new-value"].value = "4";
+  await elements["add-form"].dispatch("submit");
+
+  const addedValueWrap = elements["params-list"].children[1].children[2];
+  assert.equal(addedValueWrap.children[3].children[1].textContent, "已新增");
+  assert.equal(elements.summary.textContent, "共 2 个参数 · 4 项改动");
 });
 
 test("batch import keeps the panel open and explains invalid input", async (t) => {
@@ -366,7 +410,7 @@ test("delete and undo announce changes and restore focus", async (t) => {
   t.after(environment.restore);
 
   const { document, elements } = environment;
-  const deleteButton = elements["params-list"].children[0].children[2];
+  const deleteButton = elements["params-list"].children[0].children[3];
   deleteButton.focus();
   await deleteButton.dispatch("click");
 
@@ -376,7 +420,7 @@ test("delete and undo announce changes and restore focus", async (t) => {
   await elements["undo-button"].dispatch("click");
 
   assert.match(elements.status.textContent, /已撤销删除/);
-  assert.equal(document.activeElement, elements["params-list"].children[0].children[0]);
+  assert.equal(document.activeElement, elements["params-list"].children[0].children[1]);
 });
 
 test("theme fallback warning remains visible after a valid tab loads", async (t) => {
@@ -398,7 +442,7 @@ test("undo restoring the original rows clears dirty state", async (t) => {
   t.after(environment.restore);
 
   const { elements } = environment;
-  await elements["params-list"].children[0].children[2].dispatch("click");
+  await elements["params-list"].children[0].children[3].dispatch("click");
   assert.equal(elements["apply-button"].disabled, false);
 
   await elements["undo-button"].dispatch("click");
@@ -406,4 +450,166 @@ test("undo restoring the original rows clears dirty state", async (t) => {
   assert.equal(elements["apply-button"].disabled, true);
   assert.equal(elements.summary.textContent, "共 1 个参数");
   assert.equal(elements["url-input"].value, originalUrl);
+});
+
+test("disabling and re-enabling a parameter updates preview and state", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1&b=2#part" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["params-list"].children[0].children[0].dispatch("click");
+
+  const disabledRow = elements["params-list"].children[0];
+  assert.equal(elements["url-input"].value, "https://example.com/?b=2#part");
+  assert.equal(disabledRow.children[0].attributes.get("aria-checked"), "false");
+  assert.match(disabledRow.className, /is-disabled/);
+  assert.equal(disabledRow.children[2].children[3].children[1].textContent, "已禁用");
+  assert.equal(elements.summary.textContent, "共 2 个参数 · 1 项改动");
+
+  await disabledRow.children[0].dispatch("click");
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1&b=2#part");
+  assert.equal(elements["apply-button"].disabled, true);
+});
+
+test("row switch keeps keyboard focus after the list re-renders", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  const toggle = elements["params-list"].children[0].children[0];
+  toggle.focus();
+  await toggle.dispatch("click");
+
+  assert.equal(document.activeElement, elements["params-list"].children[0].children[0]);
+});
+
+test("modified and added rows expose explicit states", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  const valueWrap = elements["params-list"].children[0].children[2];
+  valueWrap.children[0].value = "2";
+  await valueWrap.children[0].dispatch("input");
+
+  assert.match(elements["params-list"].children[0].className, /is-modified/);
+  assert.equal(valueWrap.children[3].children[0].textContent, "原值：1");
+  assert.equal(valueWrap.children[3].children[1].textContent, "已修改");
+
+  elements["new-key"].value = "new";
+  elements["new-value"].value = "3";
+  await elements["add-form"].dispatch("submit");
+  const addedValueWrap = elements["params-list"].children[1].children[2];
+  assert.equal(addedValueWrap.children[3].children[1].textContent, "已新增");
+  assert.equal(elements.summary.textContent, "共 2 个参数 · 2 项改动");
+});
+
+test("restore original is immediate and undo restores the working snapshot", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1&b=2" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["params-list"].children[0].children[0].dispatch("click");
+  await elements["restore-button"].dispatch("click");
+
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1&b=2");
+  assert.equal(elements["undo-message"].textContent, "已恢复原始链接");
+  assert.equal(elements["restore-button"].disabled, true);
+
+  await elements["undo-button"].dispatch("click");
+  assert.equal(elements["url-input"].value, "https://example.com/?b=2");
+  assert.equal(elements.status.textContent, "已撤销恢复");
+});
+
+test("editing after restore invalidates the old restore undo snapshot", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["params-list"].children[0].children[0].dispatch("click");
+  await elements["restore-button"].dispatch("click");
+  const valueInput = elements["params-list"].children[0].children[2].children[0];
+  valueInput.value = "new";
+  await valueInput.dispatch("input");
+
+  assert.equal(elements["undo-banner"].hidden, true);
+  await elements["undo-button"].dispatch("click");
+  assert.equal(elements["url-input"].value, "https://example.com/?a=new");
+});
+
+test("timestamp panel shows, copies, converts, and closes local values", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { clearedIntervals, clipboardWrites, elements } = environment;
+  await elements["timestamp-button"].dispatch("click");
+  assert.equal(elements["timestamp-panel"].hidden, false);
+  assert.equal(elements["timestamp-seconds"].value.length, 10);
+  assert.equal(elements["timestamp-milliseconds"].value.length, 13);
+  assert.ok(elements["timestamp-timezone"].textContent);
+
+  await elements["copy-timestamp-seconds"].dispatch("click");
+  assert.deepEqual(clipboardWrites, [elements["timestamp-seconds"].value]);
+
+  elements["timestamp-converter-input"].value = "1720958400000";
+  await elements["timestamp-convert-button"].dispatch("click");
+  assert.equal(elements["converted-seconds"].value, "1720958400");
+  assert.equal(elements["converted-milliseconds"].value, "1720958400000");
+  assert.match(elements["converted-time"].value, /^\d{4}-\d{2}-\d{2}/);
+  assert.equal(elements["converted-grid"].hidden, false);
+
+  await elements["timestamp-button"].dispatch("click");
+  assert.equal(elements["timestamp-panel"].hidden, true);
+  assert.equal(clearedIntervals.length, 1);
+});
+
+test("timestamp converter rejects invalid input without changing the URL", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  await elements["timestamp-button"].dispatch("click");
+  elements["timestamp-converter-input"].value = "not a timestamp";
+  await elements["timestamp-convert-button"].dispatch("click");
+
+  assert.equal(elements["timestamp-converter-error"].textContent, "请输入 10/13 位时间戳或日期时间");
+  assert.equal(elements["converted-grid"].hidden, true);
+  assert.equal(document.activeElement, elements["timestamp-converter-input"]);
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1");
+  await elements["timestamp-button"].dispatch("click");
+});
+
+test("time-like rows preview and fill timestamps without misidentifying numeric IDs", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?timestamp=1720958400&uid=1720958400&endTime=1720958400000" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  const timestampWrap = elements["params-list"].children[0].children[2];
+  const uidWrap = elements["params-list"].children[1].children[2];
+  const timestampPreview = timestampWrap.children.find(({ className }) => className === "timestamp-preview");
+  const uidPreview = uidWrap.children.find(({ className }) => className === "timestamp-preview");
+  assert.equal(timestampPreview.hidden, false);
+  assert.match(timestampPreview.children[0].textContent, /^\d{4}-\d{2}-\d{2}/);
+  assert.equal(uidPreview.hidden, true);
+
+  const millisecondWrap = elements["params-list"].children[2].children[2];
+  const millisecondPreview = millisecondWrap.children.find(({ className }) => className === "timestamp-preview");
+  await millisecondPreview.children[1].dispatch("click");
+  assert.match(millisecondWrap.children[0].value, /^\d{13}$/);
+
+  await timestampPreview.children[1].dispatch("click");
+  assert.match(timestampWrap.children[0].value, /^\d{10}$/);
+  assert.equal(elements["apply-button"].disabled, false);
+
+  timestampWrap.children[0].value = "invalid";
+  await timestampWrap.children[0].dispatch("input");
+  assert.equal(timestampPreview.hidden, true);
 });

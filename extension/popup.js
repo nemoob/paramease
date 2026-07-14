@@ -1,11 +1,20 @@
 import {
   buildUrl,
+  countRowChanges,
   encodeParamValue,
   filterRows,
+  getRowState,
   parseImportInput,
   parseUrl,
   validateNewParamKey,
 } from "./url-params.js";
+import {
+  currentTimestamps,
+  formatLocalDateTime,
+  localTimeZone,
+  parseTimestampInput,
+  timestampPrecision,
+} from "./timestamp.js";
 
 const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
 const THEMES = new Set(["precision", "aurora", "command"]);
@@ -14,15 +23,33 @@ const PRODUCT_URL = "https://paramease.nemoob.cn";
 const state = {
   tabId: null,
   originalUrl: "",
+  originalRows: [],
   rows: [],
   dirty: false,
-  deleted: null,
+  undo: null,
   theme: "precision",
 };
 
 let nextRowId = 0;
 
 const elements = {
+  timestampButton: document.getElementById("timestamp-button"),
+  timestampPanel: document.getElementById("timestamp-panel"),
+  timestampTimezone: document.getElementById("timestamp-timezone"),
+  currentTime: document.getElementById("current-time"),
+  timestampSeconds: document.getElementById("timestamp-seconds"),
+  copyTimestampSeconds: document.getElementById("copy-timestamp-seconds"),
+  timestampMilliseconds: document.getElementById("timestamp-milliseconds"),
+  copyTimestampMilliseconds: document.getElementById("copy-timestamp-milliseconds"),
+  timestampConverterInput: document.getElementById("timestamp-converter-input"),
+  timestampConvertButton: document.getElementById("timestamp-convert-button"),
+  timestampConverterError: document.getElementById("timestamp-converter-error"),
+  convertedGrid: document.getElementById("converted-grid"),
+  convertedTime: document.getElementById("converted-time"),
+  convertedSeconds: document.getElementById("converted-seconds"),
+  copyConvertedSeconds: document.getElementById("copy-converted-seconds"),
+  convertedMilliseconds: document.getElementById("converted-milliseconds"),
+  copyConvertedMilliseconds: document.getElementById("copy-converted-milliseconds"),
   shareButton: document.getElementById("share-button"),
   themeButton: document.getElementById("theme-button"),
   themePanel: document.getElementById("theme-panel"),
@@ -44,11 +71,15 @@ const elements = {
   addError: document.getElementById("add-error"),
   summary: document.getElementById("summary"),
   undoBanner: document.getElementById("undo-banner"),
+  undoMessage: document.getElementById("undo-message"),
   undoButton: document.getElementById("undo-button"),
+  restoreButton: document.getElementById("restore-button"),
   status: document.getElementById("status"),
   copyButton: document.getElementById("copy-button"),
   applyButton: document.getElementById("apply-button"),
 };
+
+let timestampTimer = null;
 
 function setStatus(message, kind = "info") {
   elements.status.textContent = message;
@@ -81,9 +112,10 @@ function closeImportPanel() {
 function clearEditorState() {
   state.tabId = null;
   state.originalUrl = "";
+  state.originalRows = [];
   state.rows = [];
   state.dirty = false;
-  state.deleted = null;
+  state.undo = null;
   nextRowId = 0;
   elements.searchInput.value = "";
   elements.importInput.value = "";
@@ -94,6 +126,7 @@ function clearEditorState() {
   elements.newValue.value = "";
   elements.addError.textContent = "";
   elements.undoBanner.hidden = true;
+  elements.restoreButton.disabled = true;
   elements.copyButton.disabled = true;
   elements.applyButton.disabled = true;
   setEditorDisabled(true);
@@ -103,20 +136,16 @@ function clearEditorState() {
 }
 
 function markDirty() {
-  const originalRows = hasLoadedTab() ? parseUrl(state.originalUrl) : [];
-  state.dirty = hasLoadedTab() && (
-    state.rows.length !== originalRows.length
-    || state.rows.some(({ key, value }, index) =>
-      key !== originalRows[index].key || value !== originalRows[index].value,
-    )
-  );
+  state.dirty = hasLoadedTab() && countRowChanges(state.originalRows, state.rows) > 0;
   elements.applyButton.disabled = !state.dirty;
+  elements.restoreButton.disabled = !state.dirty;
   renderSummary();
   renderUrlPreview();
 }
 
 function renderSummary() {
-  elements.summary.textContent = `共 ${state.rows.length} 个参数${state.dirty ? " · 有修改" : ""}`;
+  const changeCount = countRowChanges(state.originalRows, state.rows);
+  elements.summary.textContent = `共 ${state.rows.length} 个参数${changeCount ? ` · ${changeCount} 项改动` : ""}`;
 }
 
 function renderUrlPreview() {
@@ -132,14 +161,27 @@ function createInput(value, label, onInput) {
   return input;
 }
 
+function invalidateRestoreUndo() {
+  if (state.undo?.type !== "restore") return;
+  state.undo = null;
+  elements.undoBanner.hidden = true;
+}
+
 function createParamRow(row) {
   const item = document.createElement("div");
-  item.className = "param-row";
   item.dataset.rowId = row.id;
 
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "row-switch";
+  toggle.setAttribute("role", "switch");
+
   const keyInput = createInput(row.key, "参数名", (value) => {
+    invalidateRestoreUndo();
     row.key = value;
     markDirty();
+    refreshRowState();
+    refreshTimestamp();
   });
 
   const valueWrap = document.createElement("div");
@@ -152,9 +194,12 @@ function createParamRow(row) {
     encoded.hidden = preview === value;
   };
   const valueInput = createInput(row.value, "参数值", (value) => {
+    invalidateRestoreUndo();
     row.value = value;
     updateEncoded(value);
     markDirty();
+    refreshRowState();
+    refreshTimestamp();
   });
 
   const copyValue = document.createElement("button");
@@ -173,8 +218,73 @@ function createParamRow(row) {
     }
   });
 
+  const rowMeta = document.createElement("div");
+  rowMeta.className = "row-meta";
+  const originalValue = document.createElement("span");
+  originalValue.className = "original-value";
+  const stateChip = document.createElement("span");
+  stateChip.className = "state-chip";
+  rowMeta.append(originalValue, stateChip);
+
+  const timestampPreview = document.createElement("div");
+  timestampPreview.className = "timestamp-preview";
+  const timestampText = document.createElement("span");
+  const fillCurrentTime = document.createElement("button");
+  fillCurrentTime.type = "button";
+  fillCurrentTime.className = "fill-current-time";
+  fillCurrentTime.textContent = "使用当前时间";
+  timestampPreview.append(timestampText, fillCurrentTime);
+
+  function refreshTimestamp() {
+    const precision = timestampPrecision(row.key, row.value);
+    const milliseconds = precision ? parseTimestampInput(row.value) : null;
+    timestampPreview.hidden = milliseconds === null;
+    timestampText.textContent = milliseconds === null ? "" : formatLocalDateTime(milliseconds);
+  }
+
+  fillCurrentTime.addEventListener("click", () => {
+    const precision = timestampPrecision(row.key, row.value);
+    if (!precision) return;
+    invalidateRestoreUndo();
+    const values = currentTimestamps();
+    row.value = values[precision];
+    valueInput.value = row.value;
+    updateEncoded(row.value);
+    refreshTimestamp();
+    markDirty();
+    refreshRowState();
+    fillCurrentTime.focus();
+    setStatus("已填入当前时间");
+  });
+
+  function refreshRowState() {
+    const rowState = getRowState(row, state.originalRows);
+    const original = state.originalRows.find(({ id }) => id === row.id);
+    item.className = `param-row is-${rowState}`;
+    toggle.setAttribute("aria-checked", String(row.enabled !== false));
+    toggle.setAttribute("aria-label", `${row.enabled === false ? "启用" : "禁用"}参数 ${row.key || "空参数名"}`);
+    stateChip.textContent = {
+      modified: "已修改",
+      added: "已新增",
+      disabled: "已禁用",
+    }[rowState] || "";
+    originalValue.textContent = rowState === "modified" && original ? `原值：${original.value}` : "";
+    rowMeta.hidden = rowState === "unchanged";
+  }
+
+  toggle.addEventListener("click", () => {
+    invalidateRestoreUndo();
+    row.enabled = row.enabled === false;
+    markDirty();
+    renderRows();
+    const replacement = Array.from(elements.paramsList.children)
+      .find(({ dataset }) => dataset.rowId === row.id);
+    (replacement?.children[0] || elements.searchInput).focus();
+  });
+
   updateEncoded(row.value);
-  valueWrap.append(valueInput, copyValue, encoded);
+  refreshTimestamp();
+  valueWrap.append(valueInput, copyValue, encoded, rowMeta, timestampPreview);
 
   const remove = document.createElement("button");
   remove.type = "button";
@@ -183,7 +293,8 @@ function createParamRow(row) {
   remove.setAttribute("aria-label", `删除参数 ${row.key || "空参数名"}`);
   remove.addEventListener("click", () => deleteRow(row.id));
 
-  item.append(keyInput, valueWrap, remove);
+  refreshRowState();
+  item.append(toggle, keyInput, valueWrap, remove);
   return item;
 }
 
@@ -198,7 +309,8 @@ function deleteRow(rowId) {
   const index = state.rows.findIndex(({ id }) => id === rowId);
   if (index < 0) return;
   const [row] = state.rows.splice(index, 1);
-  state.deleted = { row, index };
+  state.undo = { type: "delete", row, index };
+  elements.undoMessage.textContent = "参数已删除";
   elements.undoBanner.hidden = false;
   markDirty();
   renderRows();
@@ -206,18 +318,36 @@ function deleteRow(rowId) {
   elements.undoButton.focus();
 }
 
-function undoDelete() {
-  if (!state.deleted) return;
-  const { row, index } = state.deleted;
-  state.rows.splice(index, 0, row);
-  state.deleted = null;
+function undoLastAction() {
+  if (!state.undo) return;
+  const action = state.undo;
+  state.undo = null;
   elements.undoBanner.hidden = true;
+  if (action.type === "delete") {
+    state.rows.splice(action.index, 0, action.row);
+  } else {
+    state.rows = action.rows.map((row) => ({ ...row }));
+  }
   markDirty();
   renderRows();
-  setStatus("已撤销删除");
-  const restoredRow = Array.from(elements.paramsList.children)
-    .find(({ dataset }) => dataset.rowId === row.id);
-  (restoredRow?.querySelector("input") || elements.searchInput).focus();
+  setStatus(action.type === "delete" ? "已撤销删除" : "已撤销恢复");
+  if (action.type === "delete") {
+    const restoredRow = Array.from(elements.paramsList.children)
+      .find(({ dataset }) => dataset.rowId === action.row.id);
+    (restoredRow?.querySelector("input") || elements.searchInput).focus();
+  }
+}
+
+function restoreOriginal() {
+  if (!state.dirty) return;
+  state.undo = { type: "restore", rows: state.rows.map((row) => ({ ...row })) };
+  state.rows = state.originalRows.map((row) => ({ ...row, enabled: true }));
+  elements.undoMessage.textContent = "已恢复原始链接";
+  elements.undoBanner.hidden = false;
+  markDirty();
+  renderRows();
+  setStatus("已恢复原始链接，可撤销");
+  elements.undoButton.focus();
 }
 
 function addRow() {
@@ -229,7 +359,8 @@ function addRow() {
     elements.newKey.focus();
     return;
   }
-  state.rows.push({ id: `row-${nextRowId++}`, key: key.trim(), value: elements.newValue.value });
+  invalidateRestoreUndo();
+  state.rows.push({ id: `row-${nextRowId++}`, key: key.trim(), value: elements.newValue.value, enabled: true });
   elements.newKey.value = "";
   elements.newValue.value = "";
   markDirty();
@@ -251,13 +382,13 @@ function importRows(mode) {
   }
 
   if (mode === "replace") {
-    state.rows = importedRows.map(({ key, value }, index) => ({ id: `row-${index}`, key, value }));
-    nextRowId = state.rows.length;
+    state.rows = importedRows.map(({ key, value }, index) => ({ id: `row-${index}`, key, value, enabled: true }));
+    nextRowId = Math.max(state.originalRows.length, state.rows.length);
   } else {
-    state.rows.push(...importedRows.map(({ key, value }) => ({ id: `row-${nextRowId++}`, key, value })));
+    state.rows.push(...importedRows.map(({ key, value }) => ({ id: `row-${nextRowId++}`, key, value, enabled: true })));
   }
 
-  state.deleted = null;
+  state.undo = null;
   elements.undoBanner.hidden = true;
   elements.searchInput.value = "";
   elements.importInput.value = "";
@@ -308,10 +439,11 @@ async function loadCurrentTab() {
   if (!SUPPORTED_PROTOCOLS.has(url.protocol)) throw new Error("当前页面不支持 URL 参数编辑");
   state.tabId = tab.id;
   state.originalUrl = tab.url;
-  state.rows = parseUrl(tab.url);
+  state.originalRows = parseUrl(tab.url);
+  state.rows = state.originalRows.map((row) => ({ ...row, enabled: true }));
   nextRowId = state.rows.length;
   state.dirty = false;
-  state.deleted = null;
+  state.undo = null;
   elements.importInput.value = "";
   elements.importError.textContent = "";
   elements.importInput.setAttribute("aria-invalid", "false");
@@ -319,6 +451,7 @@ async function loadCurrentTab() {
   elements.undoBanner.hidden = true;
   elements.copyButton.disabled = false;
   elements.applyButton.disabled = true;
+  elements.restoreButton.disabled = true;
   setEditorDisabled(false);
   renderRows();
   renderSummary();
@@ -346,6 +479,63 @@ async function shareProduct() {
   }
 }
 
+function updateCurrentTime() {
+  const now = Date.now();
+  const values = currentTimestamps(now);
+  elements.currentTime.textContent = formatLocalDateTime(now);
+  elements.timestampSeconds.value = values.seconds;
+  elements.timestampMilliseconds.value = values.milliseconds;
+}
+
+function closeTimestampPanel() {
+  elements.timestampPanel.hidden = true;
+  elements.timestampButton.setAttribute("aria-expanded", "false");
+  if (timestampTimer !== null) clearInterval(timestampTimer);
+  timestampTimer = null;
+}
+
+function toggleTimestampPanel() {
+  if (!elements.timestampPanel.hidden) {
+    closeTimestampPanel();
+    return;
+  }
+  elements.themePanel.hidden = true;
+  elements.themeButton.setAttribute("aria-expanded", "false");
+  elements.timestampPanel.hidden = false;
+  elements.timestampButton.setAttribute("aria-expanded", "true");
+  elements.timestampTimezone.textContent = localTimeZone();
+  updateCurrentTime();
+  timestampTimer = setInterval(updateCurrentTime, 1000);
+  timestampTimer.unref?.();
+}
+
+async function copyTimestampField(input) {
+  try {
+    await navigator.clipboard.writeText(input.value);
+    setStatus("时间戳已复制");
+  } catch {
+    input.focus();
+    input.select();
+    setStatus("复制失败，请手动复制", "error");
+  }
+}
+
+function convertTimestamp() {
+  const milliseconds = parseTimestampInput(elements.timestampConverterInput.value);
+  if (milliseconds === null) {
+    elements.timestampConverterError.textContent = "请输入 10/13 位时间戳或日期时间";
+    elements.convertedGrid.hidden = true;
+    elements.timestampConverterInput.focus();
+    return;
+  }
+  const values = currentTimestamps(milliseconds);
+  elements.timestampConverterError.textContent = "";
+  elements.convertedGrid.hidden = false;
+  elements.convertedTime.value = formatLocalDateTime(milliseconds);
+  elements.convertedSeconds.value = values.seconds;
+  elements.convertedMilliseconds.value = values.milliseconds;
+}
+
 async function applyUrl() {
   if (!hasLoadedTab() || !state.dirty) return;
   try {
@@ -357,6 +547,15 @@ async function applyUrl() {
 }
 
 function bindEvents() {
+  elements.timestampButton.addEventListener("click", toggleTimestampPanel);
+  elements.copyTimestampSeconds.addEventListener("click", () => copyTimestampField(elements.timestampSeconds));
+  elements.copyTimestampMilliseconds.addEventListener("click", () => copyTimestampField(elements.timestampMilliseconds));
+  elements.timestampConvertButton.addEventListener("click", convertTimestamp);
+  elements.timestampConverterInput.addEventListener("input", () => {
+    elements.timestampConverterError.textContent = "";
+  });
+  elements.copyConvertedSeconds.addEventListener("click", () => copyTimestampField(elements.convertedSeconds));
+  elements.copyConvertedMilliseconds.addEventListener("click", () => copyTimestampField(elements.convertedMilliseconds));
   elements.searchInput.addEventListener("input", renderRows);
   elements.importToggle.addEventListener("click", () => {
     elements.importPanel.hidden = !elements.importPanel.hidden;
@@ -370,12 +569,14 @@ function bindEvents() {
   elements.importMergeButton.addEventListener("click", () => importRows("merge"));
   elements.importReplaceButton.addEventListener("click", () => importRows("replace"));
   elements.addForm.addEventListener("submit", (event) => { event.preventDefault(); addRow(); });
-  elements.undoButton.addEventListener("click", undoDelete);
+  elements.undoButton.addEventListener("click", undoLastAction);
+  elements.restoreButton.addEventListener("click", restoreOriginal);
   elements.shareButton.addEventListener("click", shareProduct);
   elements.copyButton.addEventListener("click", copyUrl);
   elements.applyButton.addEventListener("click", applyUrl);
   elements.urlInput.addEventListener("click", () => elements.urlInput.select());
   elements.themeButton.addEventListener("click", () => {
+    closeTimestampPanel();
     elements.themePanel.hidden = !elements.themePanel.hidden;
     elements.themeButton.setAttribute("aria-expanded", String(!elements.themePanel.hidden));
   });

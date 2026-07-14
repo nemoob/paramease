@@ -25,10 +25,13 @@ test("README explains permissions, privacy, installation and testing", async () 
   for (const text of [
     "https://paramease.nemoob.cn",
     "https://github.com/nemoob/paramease",
-    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.2.1.zip",
+    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.3.0.zip",
     "npx skills add nemoob/paramease --skill install-paramease -g",
   ]) {
     assert.match(readme, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
   assert.match(readme, /Copy the current decoded value/);
+  assert.match(readme, /Temporarily disable parameters/);
+  assert.match(readme, /Restore the original URL/);
+  assert.match(readme, /Convert Unix timestamps locally/);
 });
