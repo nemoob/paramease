@@ -248,7 +248,7 @@ git commit -m "feat: add parameter state controls and restore"
 - Consumes: `.row-switch`, `.state-chip`, `.original-value`, `.is-modified`, `.is-added`, `.is-disabled`, and `#restore-button`.
 - Produces: explicit non-color-only state styling in all three themes without changing popup dimensions.
 
-- [ ] **Step 1: Write failing style contracts**
+- [x] **Step 1: Write failing style contracts**
 
 Add assertions for a four-column row, switch, disabled text decoration, explicit chip, modified background, and unchanged fixed shell/list scrolling.
 
@@ -263,23 +263,23 @@ test("parameter working states use the approved explicit treatment", async () =>
 });
 ```
 
-- [ ] **Step 2: Run style tests and verify RED**
+- [x] **Step 2: Run style tests and verify RED**
 
 Run: `node --test tests/popup.test.js`
 
 Expected: FAIL because state selectors do not exist.
 
-- [ ] **Step 3: Add minimal theme-aware styles and usage text**
+- [x] **Step 3: Add minimal theme-aware styles and usage text**
 
 Add theme variables for state surfaces, switch and chip styles, a four-column row, struck disabled fields, and a full-width `.row-meta` line inside the value cell. Document disable/re-enable, state chips, change count, immediate restore, and one-step undo in `docs/usage.zh-CN.md`.
 
-- [ ] **Step 4: Run the complete check**
+- [x] **Step 4: Run the complete check**
 
 Run: `npm run check && git diff --check`
 
 Expected: all tests PASS and no whitespace errors.
 
-- [ ] **Step 5: Commit the visual treatment**
+- [x] **Step 5: Commit the visual treatment**
 
 ```sh
 git add extension/popup.css tests/popup.test.js docs/usage.zh-CN.md docs/superpowers/plans/2026-07-14-parameter-state-restore.md
