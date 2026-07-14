@@ -29,7 +29,7 @@
 **Interfaces:**
 - Produces: `timestampPrecision(key, value)`, `parseTimestampInput(value)`, `currentTimestamps(now)`, `formatLocalDateTime(milliseconds)`, and `localTimeZone()`.
 
-- [ ] **Step 1: Write failing timestamp tests**
+- [x] **Step 1: Write failing timestamp tests**
 
 ```js
 import {
@@ -65,23 +65,23 @@ test("generates current values from an injected clock", () => {
 });
 ```
 
-- [ ] **Step 2: Run timestamp tests and verify RED**
+- [x] **Step 2: Run timestamp tests and verify RED**
 
 Run: `node --test tests/timestamp.test.js`
 
 Expected: FAIL because `extension/timestamp.js` does not exist.
 
-- [ ] **Step 3: Implement the pure module**
+- [x] **Step 3: Implement the pure module**
 
 Use strict regular expressions for precision, a case-insensitive time-like key expression covering `ts`, `timestamp`, `time`, `startTime`, `endTime`, and names ending in `Time`, `_time`, `Timestamp`, or `_timestamp`. Parse numeric input directly and nonnumeric input with `Date.parse`. Format with `Intl.DateTimeFormat("sv-SE", { year, month, day, hour, minute, second, hour12: false })` and normalize the separator to one space.
 
-- [ ] **Step 4: Run timestamp tests and verify GREEN**
+- [x] **Step 4: Run timestamp tests and verify GREEN**
 
 Run: `node --test tests/timestamp.test.js`
 
 Expected: all timestamp tests PASS.
 
-- [ ] **Step 5: Commit timestamp core**
+- [x] **Step 5: Commit timestamp core**
 
 ```sh
 git add extension/timestamp.js tests/timestamp.test.js docs/superpowers/plans/2026-07-14-timestamp-tools.md
