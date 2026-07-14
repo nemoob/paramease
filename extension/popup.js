@@ -24,7 +24,6 @@ let nextRowId = 0;
 
 const elements = {
   shareButton: document.getElementById("share-button"),
-  reloadButton: document.getElementById("reload-button"),
   themeButton: document.getElementById("theme-button"),
   themePanel: document.getElementById("theme-panel"),
   urlInput: document.getElementById("url-input"),
@@ -283,8 +282,7 @@ async function saveTheme(theme) {
   }
 }
 
-async function loadCurrentTab({ confirmDiscard = false } = {}) {
-  if (confirmDiscard && state.dirty && !window.confirm("重新读取会丢弃未应用的修改，继续吗？")) return;
+async function loadCurrentTab() {
   setStatus("");
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || typeof tab.id !== "number" || !tab.url) throw new Error("无法读取当前标签页");
@@ -358,7 +356,6 @@ function bindEvents() {
   elements.shareButton.addEventListener("click", shareProduct);
   elements.copyButton.addEventListener("click", copyUrl);
   elements.applyButton.addEventListener("click", applyUrl);
-  elements.reloadButton.addEventListener("click", () => loadCurrentTab({ confirmDiscard: true }).catch(showLoadError));
   elements.urlInput.addEventListener("click", () => elements.urlInput.select());
   elements.themeButton.addEventListener("click", () => {
     elements.themePanel.hidden = !elements.themePanel.hidden;

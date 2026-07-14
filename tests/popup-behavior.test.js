@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 const ELEMENT_TAGS = {
   "share-button": "button",
-  "reload-button": "button",
   "theme-button": "button",
   "theme-panel": "section",
   "url-input": "input",
@@ -285,20 +284,13 @@ test("batch import keeps the panel open and explains invalid input", async (t) =
   assert.equal(elements["url-input"].value, "https://example.com/?a=1");
 });
 
-test("load failure clears and locks the editor against stale apply", async (t) => {
+test("initial load failure clears and locks the editor", async (t) => {
   const environment = await loadPopup({
-    tabs: [
-      { id: 7, url: "https://example.com/?a=1" },
-      { id: 8, url: "chrome://settings/" },
-    ],
+    tabs: [{ id: 8, url: "chrome://settings/" }],
   });
   t.after(environment.restore);
 
   const { elements, updates } = environment;
-  assert.equal(elements["url-input"].value, "https://example.com/?a=1");
-
-  await elements["reload-button"].dispatch("click");
-
   assert.equal(elements["url-input"].value, "");
   assert.equal(elements["params-list"].children.length, 0);
   assert.equal(elements["empty-state"].hidden, true);

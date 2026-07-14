@@ -6,7 +6,6 @@ test("popup exposes every required control and no remote assets", async () => {
   const html = await readFile("extension/popup.html", "utf8");
   for (const id of [
     "share-button",
-    "reload-button",
     "theme-button",
     "theme-panel",
     "url-input",
@@ -33,6 +32,7 @@ test("popup exposes every required control and no remote assets", async () => {
     assert.match(html, new RegExp(`id=["']${id}["']`));
   }
   assert.match(html, /<script type="module" src="popup\.js"><\/script>/);
+  assert.doesNotMatch(html, /id=["']reload-button["']/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script[^>]*>\s*[^<]/);
 });
