@@ -30,7 +30,7 @@
 - Consumes: existing row objects `{ id, key, value }`; optional `enabled: false`.
 - Produces: `getRowState(row, originalRows)`, `countRowChanges(originalRows, rows)`, and disabled-row filtering inside `buildUrl()`.
 
-- [ ] **Step 1: Write failing core tests**
+- [x] **Step 1: Write failing core tests**
 
 Add imports for `getRowState` and `countRowChanges`, then add:
 
@@ -63,13 +63,13 @@ test("change count includes deleted original rows", () => {
 });
 ```
 
-- [ ] **Step 2: Run core tests and verify RED**
+- [x] **Step 2: Run core tests and verify RED**
 
 Run: `node --test tests/url-params.test.js`
 
 Expected: FAIL because the two state helpers are not exported and `buildUrl` still serializes disabled rows.
 
-- [ ] **Step 3: Implement the pure helpers**
+- [x] **Step 3: Implement the pure helpers**
 
 Add:
 
@@ -90,13 +90,13 @@ export function countRowChanges(originalRows, rows) {
 
 Change `buildUrl` to serialize `rows.filter((row) => row.enabled !== false)`.
 
-- [ ] **Step 4: Run core tests and verify GREEN**
+- [x] **Step 4: Run core tests and verify GREEN**
 
 Run: `node --test tests/url-params.test.js`
 
 Expected: all URL parameter tests PASS.
 
-- [ ] **Step 5: Commit the core**
+- [x] **Step 5: Commit the core**
 
 ```sh
 git add extension/url-params.js tests/url-params.test.js docs/superpowers/plans/2026-07-14-parameter-state-restore.md

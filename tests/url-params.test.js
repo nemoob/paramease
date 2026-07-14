@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildUrl,
+  countRowChanges,
   encodeParamValue,
   filterRows,
+  getRowState,
   parseImportInput,
   parseUrl,
   validateNewParamKey,
@@ -86,6 +88,32 @@ test("buildUrl keeps raw rows aligned across empty query separators", () => {
   rows.find(({ key }) => key === "changed").value = "new";
 
   assert.equal(buildUrl(url, rows), "https://example.com/?first=%2f&changed=new");
+});
+
+test("buildUrl omits disabled rows while preserving enabled order and fragment", () => {
+  const url = "https://example.com/path?tag=first&off=2&tag=last#part";
+  const rows = parseUrl(url);
+  rows[1].enabled = false;
+
+  assert.equal(buildUrl(url, rows), "https://example.com/path?tag=first&tag=last#part");
+});
+
+test("row state and change count do not double-count disabled modifications", () => {
+  const original = parseUrl("https://example.com/?a=1&b=2");
+  const rows = original.map((row) => ({ ...row, enabled: true }));
+  rows[0].value = "changed";
+  rows[0].enabled = false;
+  rows.push({ id: "row-2", key: "new", value: "3", enabled: true });
+
+  assert.equal(getRowState(rows[0], original), "disabled");
+  assert.equal(getRowState(rows[1], original), "unchanged");
+  assert.equal(getRowState(rows[2], original), "added");
+  assert.equal(countRowChanges(original, rows), 2);
+});
+
+test("change count includes deleted original rows", () => {
+  const original = parseUrl("https://example.com/?a=1&b=2");
+  assert.equal(countRowChanges(original, [{ ...original[1], enabled: true }]), 1);
 });
 
 test("filterRows matches decoded key and value without changing order", () => {

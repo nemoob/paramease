@@ -51,7 +51,7 @@ export function buildUrl(input, rows) {
     row.id,
     { ...row, raw: rawRows[index] },
   ]));
-  const query = rows.map((row) => {
+  const query = rows.filter((row) => row.enabled !== false).map((row) => {
     const original = originalRows.get(row.id);
     if (original?.key === row.key && original.value === row.value) {
       return original.raw;
@@ -62,6 +62,29 @@ export function buildUrl(input, rows) {
   }).join("&");
   url.search = query ? `?${query}` : "";
   return url.toString();
+}
+
+/**
+ * @param {ParamRow & { enabled?: boolean }} row
+ * @param {ParamRow[]} originalRows
+ * @returns {"unchanged" | "modified" | "added" | "disabled"}
+ */
+export function getRowState(row, originalRows) {
+  if (row.enabled === false) return "disabled";
+  const original = originalRows.find(({ id }) => id === row.id);
+  if (!original) return "added";
+  return original.key === row.key && original.value === row.value ? "unchanged" : "modified";
+}
+
+/**
+ * @param {ParamRow[]} originalRows
+ * @param {(ParamRow & { enabled?: boolean })[]} rows
+ * @returns {number}
+ */
+export function countRowChanges(originalRows, rows) {
+  const changed = rows.filter((row) => getRowState(row, originalRows) !== "unchanged").length;
+  const currentIds = new Set(rows.map(({ id }) => id));
+  return changed + originalRows.filter(({ id }) => !currentIds.has(id)).length;
 }
 
 /**
