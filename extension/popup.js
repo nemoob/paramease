@@ -8,6 +8,13 @@ import {
   parseUrl,
   validateNewParamKey,
 } from "./url-params.js";
+import {
+  currentTimestamps,
+  formatLocalDateTime,
+  localTimeZone,
+  parseTimestampInput,
+  timestampPrecision,
+} from "./timestamp.js";
 
 const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
 const THEMES = new Set(["precision", "aurora", "command"]);
@@ -26,6 +33,22 @@ const state = {
 let nextRowId = 0;
 
 const elements = {
+  timestampButton: document.getElementById("timestamp-button"),
+  timestampPanel: document.getElementById("timestamp-panel"),
+  timestampTimezone: document.getElementById("timestamp-timezone"),
+  currentTime: document.getElementById("current-time"),
+  timestampSeconds: document.getElementById("timestamp-seconds"),
+  copyTimestampSeconds: document.getElementById("copy-timestamp-seconds"),
+  timestampMilliseconds: document.getElementById("timestamp-milliseconds"),
+  copyTimestampMilliseconds: document.getElementById("copy-timestamp-milliseconds"),
+  timestampConverterInput: document.getElementById("timestamp-converter-input"),
+  timestampConvertButton: document.getElementById("timestamp-convert-button"),
+  timestampConverterError: document.getElementById("timestamp-converter-error"),
+  convertedTime: document.getElementById("converted-time"),
+  convertedSeconds: document.getElementById("converted-seconds"),
+  copyConvertedSeconds: document.getElementById("copy-converted-seconds"),
+  convertedMilliseconds: document.getElementById("converted-milliseconds"),
+  copyConvertedMilliseconds: document.getElementById("copy-converted-milliseconds"),
   shareButton: document.getElementById("share-button"),
   themeButton: document.getElementById("theme-button"),
   themePanel: document.getElementById("theme-panel"),
@@ -54,6 +77,8 @@ const elements = {
   copyButton: document.getElementById("copy-button"),
   applyButton: document.getElementById("apply-button"),
 };
+
+let timestampTimer = null;
 
 function setStatus(message, kind = "info") {
   elements.status.textContent = message;
@@ -148,6 +173,7 @@ function createParamRow(row) {
     row.key = value;
     markDirty();
     refreshRowState();
+    refreshTimestamp();
   });
 
   const valueWrap = document.createElement("div");
@@ -164,6 +190,7 @@ function createParamRow(row) {
     updateEncoded(value);
     markDirty();
     refreshRowState();
+    refreshTimestamp();
   });
 
   const copyValue = document.createElement("button");
@@ -190,6 +217,36 @@ function createParamRow(row) {
   stateChip.className = "state-chip";
   rowMeta.append(originalValue, stateChip);
 
+  const timestampPreview = document.createElement("div");
+  timestampPreview.className = "timestamp-preview";
+  const timestampText = document.createElement("span");
+  const fillCurrentTime = document.createElement("button");
+  fillCurrentTime.type = "button";
+  fillCurrentTime.className = "fill-current-time";
+  fillCurrentTime.textContent = "使用当前时间";
+  timestampPreview.append(timestampText, fillCurrentTime);
+
+  function refreshTimestamp() {
+    const precision = timestampPrecision(row.key, row.value);
+    const milliseconds = precision ? parseTimestampInput(row.value) : null;
+    timestampPreview.hidden = milliseconds === null;
+    timestampText.textContent = milliseconds === null ? "" : formatLocalDateTime(milliseconds);
+  }
+
+  fillCurrentTime.addEventListener("click", () => {
+    const precision = timestampPrecision(row.key, row.value);
+    if (!precision) return;
+    const values = currentTimestamps();
+    row.value = values[precision];
+    valueInput.value = row.value;
+    updateEncoded(row.value);
+    refreshTimestamp();
+    markDirty();
+    refreshRowState();
+    fillCurrentTime.focus();
+    setStatus("已填入当前时间");
+  });
+
   function refreshRowState() {
     const rowState = getRowState(row, state.originalRows);
     const original = state.originalRows.find(({ id }) => id === row.id);
@@ -212,7 +269,8 @@ function createParamRow(row) {
   });
 
   updateEncoded(row.value);
-  valueWrap.append(valueInput, copyValue, encoded, rowMeta);
+  refreshTimestamp();
+  valueWrap.append(valueInput, copyValue, encoded, rowMeta, timestampPreview);
 
   const remove = document.createElement("button");
   remove.type = "button";
@@ -406,6 +464,61 @@ async function shareProduct() {
   }
 }
 
+function updateCurrentTime() {
+  const now = Date.now();
+  const values = currentTimestamps(now);
+  elements.currentTime.textContent = formatLocalDateTime(now);
+  elements.timestampSeconds.value = values.seconds;
+  elements.timestampMilliseconds.value = values.milliseconds;
+}
+
+function closeTimestampPanel() {
+  elements.timestampPanel.hidden = true;
+  elements.timestampButton.setAttribute("aria-expanded", "false");
+  if (timestampTimer !== null) clearInterval(timestampTimer);
+  timestampTimer = null;
+}
+
+function toggleTimestampPanel() {
+  if (!elements.timestampPanel.hidden) {
+    closeTimestampPanel();
+    return;
+  }
+  elements.themePanel.hidden = true;
+  elements.themeButton.setAttribute("aria-expanded", "false");
+  elements.timestampPanel.hidden = false;
+  elements.timestampButton.setAttribute("aria-expanded", "true");
+  elements.timestampTimezone.textContent = localTimeZone();
+  updateCurrentTime();
+  timestampTimer = setInterval(updateCurrentTime, 1000);
+  timestampTimer.unref?.();
+}
+
+async function copyTimestampField(input) {
+  try {
+    await navigator.clipboard.writeText(input.value);
+    setStatus("时间戳已复制");
+  } catch {
+    input.focus();
+    input.select();
+    setStatus("复制失败，请手动复制", "error");
+  }
+}
+
+function convertTimestamp() {
+  const milliseconds = parseTimestampInput(elements.timestampConverterInput.value);
+  if (milliseconds === null) {
+    elements.timestampConverterError.textContent = "请输入 10/13 位时间戳或日期时间";
+    elements.timestampConverterInput.focus();
+    return;
+  }
+  const values = currentTimestamps(milliseconds);
+  elements.timestampConverterError.textContent = "";
+  elements.convertedTime.value = formatLocalDateTime(milliseconds);
+  elements.convertedSeconds.value = values.seconds;
+  elements.convertedMilliseconds.value = values.milliseconds;
+}
+
 async function applyUrl() {
   if (!hasLoadedTab() || !state.dirty) return;
   try {
@@ -417,6 +530,15 @@ async function applyUrl() {
 }
 
 function bindEvents() {
+  elements.timestampButton.addEventListener("click", toggleTimestampPanel);
+  elements.copyTimestampSeconds.addEventListener("click", () => copyTimestampField(elements.timestampSeconds));
+  elements.copyTimestampMilliseconds.addEventListener("click", () => copyTimestampField(elements.timestampMilliseconds));
+  elements.timestampConvertButton.addEventListener("click", convertTimestamp);
+  elements.timestampConverterInput.addEventListener("input", () => {
+    elements.timestampConverterError.textContent = "";
+  });
+  elements.copyConvertedSeconds.addEventListener("click", () => copyTimestampField(elements.convertedSeconds));
+  elements.copyConvertedMilliseconds.addEventListener("click", () => copyTimestampField(elements.convertedMilliseconds));
   elements.searchInput.addEventListener("input", renderRows);
   elements.importToggle.addEventListener("click", () => {
     elements.importPanel.hidden = !elements.importPanel.hidden;
@@ -437,6 +559,7 @@ function bindEvents() {
   elements.applyButton.addEventListener("click", applyUrl);
   elements.urlInput.addEventListener("click", () => elements.urlInput.select());
   elements.themeButton.addEventListener("click", () => {
+    closeTimestampPanel();
     elements.themePanel.hidden = !elements.themePanel.hidden;
     elements.themeButton.setAttribute("aria-expanded", String(!elements.themePanel.hidden));
   });

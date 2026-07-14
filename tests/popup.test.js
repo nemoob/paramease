@@ -6,6 +6,8 @@ test("popup exposes every required control and no remote assets", async () => {
   const html = await readFile("extension/popup.html", "utf8");
   for (const id of [
     "share-button",
+    "timestamp-button",
+    "timestamp-panel",
     "theme-button",
     "theme-panel",
     "url-input",
@@ -86,4 +88,13 @@ test("parameter working states use the approved explicit treatment", async () =>
   assert.match(css, /\.state-chip \{[^}]*font-size: 10px;/s);
   assert.match(css, /\.param-row\.is-modified/);
   assert.match(css, /\.row-meta \{[^}]*grid-column: 1 \/ -1;/s);
+});
+
+test("timestamp tools fit the fixed popup and recognized rows", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.timestamp-panel \{[^}]*display: grid;/s);
+  assert.match(css, /\.timestamp-panel\[hidden\] \{ display: none; \}/);
+  assert.match(css, /\.timestamp-grid \{[^}]*grid-template-columns:/s);
+  assert.match(css, /\.timestamp-preview \{[^}]*grid-column: 1 \/ -1;/s);
+  assert.match(css, /\.fill-current-time \{[^}]*min-height: 28px;/s);
 });

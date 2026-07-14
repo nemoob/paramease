@@ -100,7 +100,7 @@ git commit -m "feat: add local timestamp utilities"
 - Consumes: all `timestamp.js` exports and existing `setStatus()` clipboard behavior.
 - Produces: `timestamp-button`, `timestamp-panel`, current second/millisecond outputs, converter input/output, timezone label, and a timer active only while open.
 
-- [ ] **Step 1: Add fake elements and failing behavior tests**
+- [x] **Step 1: Add fake elements and failing behavior tests**
 
 Add the panel IDs to `ELEMENT_TAGS`, then test opening, fixed current values by temporarily replacing `Date.now`, copying both precisions, converting valid input, rejecting invalid input, and closing the panel.
 
@@ -118,23 +118,23 @@ assert.equal(elements["converted-seconds"].value, "1720958400");
 assert.equal(elements["converted-milliseconds"].value, "1720958400000");
 ```
 
-- [ ] **Step 2: Run popup tests and verify RED**
+- [x] **Step 2: Run popup tests and verify RED**
 
 Run: `node --test tests/popup-behavior.test.js tests/popup.test.js`
 
 Expected: FAIL because the panel and controls do not exist.
 
-- [ ] **Step 3: Implement panel markup and lifecycle**
+- [x] **Step 3: Implement panel markup and lifecycle**
 
 Add a clock SVG button beside share, an in-body panel with readonly current/conversion outputs and explicit copy buttons, converter input/button/error, and timezone output. In `popup.js`, keep `let timestampTimer = null`; opening calls `updateCurrentTime()` and `setInterval(updateCurrentTime, 1000)`, while closing always calls `clearInterval(timestampTimer)` and resets it to `null`. Opening the timestamp panel closes the theme panel and vice versa.
 
 Clipboard failure focuses and selects the corresponding readonly output and sets `复制失败，请手动复制`.
 
-- [ ] **Step 4: Add panel layout contracts and styles**
+- [x] **Step 4: Add panel layout contracts and styles**
 
 Test and implement `.timestamp-panel`, `.timestamp-grid`, `.timestamp-output`, converter error, theme colors, `[hidden]`, and fixed-shell behavior. The panel must reduce available list space rather than adding body scrolling.
 
-- [ ] **Step 5: Run popup tests and commit**
+- [x] **Step 5: Run popup tests and commit**
 
 Run: `node --test tests/popup-behavior.test.js tests/popup.test.js`
 
@@ -157,7 +157,7 @@ git commit -m "feat: add timestamp converter panel"
 - Consumes: `timestampPrecision()`, `parseTimestampInput()`, `formatLocalDateTime()`, `currentTimestamps()`.
 - Produces: `.timestamp-preview` and `.fill-current-time` only for recognized rows.
 
-- [ ] **Step 1: Write failing row behavior tests**
+- [x] **Step 1: Write failing row behavior tests**
 
 Test that `timestamp=1720958400` renders a readable preview and fill action, `uid=1720958400` does not, a seconds row receives 10 digits, a milliseconds row receives 13 digits, and editing to invalid text removes the preview.
 
@@ -170,17 +170,17 @@ await fill.dispatch("click");
 assert.match(valueWrap.children[0].value, /^\d{10}$/);
 ```
 
-- [ ] **Step 2: Run behavior tests and verify RED**
+- [x] **Step 2: Run behavior tests and verify RED**
 
 Run: `node --test tests/popup-behavior.test.js`
 
 Expected: FAIL because recognized rows have no time preview or fill action.
 
-- [ ] **Step 3: Implement timestamp row metadata**
+- [x] **Step 3: Implement timestamp row metadata**
 
 In `createParamRow`, derive precision from the current key/value. For recognized rows append a preview containing formatted local time and a `使用当前时间` button. The button uses current seconds or milliseconds matching the current precision, assigns both `row.value` and the input value, refreshes encoded/time previews, calls `markDirty()`, and preserves focus. Key or value input changes refresh the row so recognition appears or disappears immediately.
 
-- [ ] **Step 4: Add style contracts and verify GREEN**
+- [x] **Step 4: Add style contracts and verify GREEN**
 
 Add `.timestamp-preview` and `.fill-current-time` styles that span the value grid, use text plus an action, wrap safely, and retain readable contrast in every theme.
 
@@ -188,7 +188,7 @@ Run: `node --test tests/popup-behavior.test.js tests/popup.test.js`
 
 Expected: all popup tests PASS.
 
-- [ ] **Step 5: Commit row timestamp support**
+- [x] **Step 5: Commit row timestamp support**
 
 ```sh
 git add extension/popup.js extension/popup.css tests/popup-behavior.test.js tests/popup.test.js docs/superpowers/plans/2026-07-14-timestamp-tools.md

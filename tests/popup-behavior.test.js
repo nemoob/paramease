@@ -3,7 +3,23 @@ import assert from "node:assert/strict";
 
 const ELEMENT_TAGS = {
   "share-button": "button",
+  "timestamp-button": "button",
   "theme-button": "button",
+  "timestamp-panel": "section",
+  "timestamp-timezone": "span",
+  "current-time": "output",
+  "timestamp-seconds": "input",
+  "copy-timestamp-seconds": "button",
+  "timestamp-milliseconds": "input",
+  "copy-timestamp-milliseconds": "button",
+  "timestamp-converter-input": "input",
+  "timestamp-convert-button": "button",
+  "timestamp-converter-error": "p",
+  "converted-time": "input",
+  "converted-seconds": "input",
+  "copy-converted-seconds": "button",
+  "converted-milliseconds": "input",
+  "copy-converted-milliseconds": "button",
   "theme-panel": "section",
   "url-input": "input",
   "search-input": "input",
@@ -108,6 +124,7 @@ class FakeDocument {
       Object.entries(ELEMENT_TAGS).map(([id, tagName]) => [id, new FakeElement(this, tagName, id)]),
     );
     this.elements["theme-panel"].hidden = true;
+    this.elements["timestamp-panel"].hidden = true;
     this.elements["import-panel"].hidden = true;
     this.elements["undo-banner"].hidden = true;
     this.elements["copy-button"].disabled = true;
@@ -471,4 +488,67 @@ test("restore original is immediate and undo restores the working snapshot", asy
   await elements["undo-button"].dispatch("click");
   assert.equal(elements["url-input"].value, "https://example.com/?b=2");
   assert.equal(elements.status.textContent, "已撤销恢复");
+});
+
+test("timestamp panel shows, copies, converts, and closes local values", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { clipboardWrites, elements } = environment;
+  await elements["timestamp-button"].dispatch("click");
+  assert.equal(elements["timestamp-panel"].hidden, false);
+  assert.equal(elements["timestamp-seconds"].value.length, 10);
+  assert.equal(elements["timestamp-milliseconds"].value.length, 13);
+  assert.ok(elements["timestamp-timezone"].textContent);
+
+  await elements["copy-timestamp-seconds"].dispatch("click");
+  assert.deepEqual(clipboardWrites, [elements["timestamp-seconds"].value]);
+
+  elements["timestamp-converter-input"].value = "1720958400000";
+  await elements["timestamp-convert-button"].dispatch("click");
+  assert.equal(elements["converted-seconds"].value, "1720958400");
+  assert.equal(elements["converted-milliseconds"].value, "1720958400000");
+  assert.match(elements["converted-time"].value, /^\d{4}-\d{2}-\d{2}/);
+
+  await elements["timestamp-button"].dispatch("click");
+  assert.equal(elements["timestamp-panel"].hidden, true);
+});
+
+test("timestamp converter rejects invalid input without changing the URL", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  await elements["timestamp-button"].dispatch("click");
+  elements["timestamp-converter-input"].value = "not a timestamp";
+  await elements["timestamp-convert-button"].dispatch("click");
+
+  assert.equal(elements["timestamp-converter-error"].textContent, "请输入 10/13 位时间戳或日期时间");
+  assert.equal(document.activeElement, elements["timestamp-converter-input"]);
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1");
+  await elements["timestamp-button"].dispatch("click");
+});
+
+test("time-like rows preview and fill timestamps without misidentifying numeric IDs", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?timestamp=1720958400&uid=1720958400" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  const timestampWrap = elements["params-list"].children[0].children[2];
+  const uidWrap = elements["params-list"].children[1].children[2];
+  const timestampPreview = timestampWrap.children.find(({ className }) => className === "timestamp-preview");
+  const uidPreview = uidWrap.children.find(({ className }) => className === "timestamp-preview");
+  assert.equal(timestampPreview.hidden, false);
+  assert.match(timestampPreview.children[0].textContent, /^\d{4}-\d{2}-\d{2}/);
+  assert.equal(uidPreview.hidden, true);
+
+  await timestampPreview.children[1].dispatch("click");
+  assert.match(timestampWrap.children[0].value, /^\d{10}$/);
+  assert.equal(elements["apply-button"].disabled, false);
+
+  timestampWrap.children[0].value = "invalid";
+  await timestampWrap.children[0].dispatch("input");
+  assert.equal(timestampPreview.hidden, true);
 });
