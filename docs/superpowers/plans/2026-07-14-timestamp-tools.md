@@ -212,21 +212,21 @@ git commit -m "feat: add timestamp-aware parameter rows"
 **Interfaces:**
 - Produces: consistent `0.3.0` metadata and local verified release candidate; publishing remains a separate approval.
 
-- [ ] **Step 1: Write failing v0.3.0 contracts**
+- [x] **Step 1: Write failing v0.3.0 contracts**
 
 Update version and fixed download expectations to `0.3.0`; require README text for parameter disabling, restore, and local timestamp conversion.
 
-- [ ] **Step 2: Run release contract tests and verify RED**
+- [x] **Step 2: Run release contract tests and verify RED**
 
 Run: `node --test tests/manifest.test.js tests/community.test.js tests/site.test.js`
 
 Expected: FAIL because metadata and links remain `0.2.1`.
 
-- [ ] **Step 3: Update metadata, website, and documentation**
+- [x] **Step 3: Update metadata, website, and documentation**
 
 Set package/manifest version to `0.3.0`, update download links, and document switches, explicit state chips, restore/undo, timestamp panel, recognized key rules, local timezone behavior, privacy boundary, and unchanged permissions.
 
-- [ ] **Step 4: Run full verification and build the ZIP**
+- [x] **Step 4: Run full verification and build the ZIP**
 
 ```sh
 npm run check
@@ -240,7 +240,7 @@ shasum -a 256 dist/paramease-v0.3.0.zip
 
 Expected: all tests PASS, archive integrity succeeds, manifest reports `0.3.0`, and permissions remain exactly `activeTab` and `storage`.
 
-- [ ] **Step 5: Commit the verified release candidate**
+- [x] **Step 5: Commit the verified release candidate**
 
 ```sh
 git add package.json extension/manifest.json README.md docs/usage.zh-CN.md docs/chrome-web-store-listing.zh-CN.md site/install.html tests/manifest.test.js tests/community.test.js tests/site.test.js docs/superpowers/plans/2026-07-14-timestamp-tools.md
