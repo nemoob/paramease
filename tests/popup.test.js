@@ -56,9 +56,17 @@ test("popup shows status messages as a compact floating notice", async () => {
 
 test("popup keeps the outer shell fixed and scrolls only the parameter list", async () => {
   const css = await readFile("extension/popup.css", "utf8");
-  assert.match(css, /html, body \{[^}]*height: 600px;[^}]*overflow: hidden;/s);
+  assert.match(css, /html, body \{[^}]*width: 480px;[^}]*height: 600px;[^}]*overflow: hidden;/s);
   assert.match(css, /\.content \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*min-height: 0;[^}]*overflow: hidden;/s);
   assert.match(css, /\.params-list \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/s);
   assert.doesNotMatch(css, /\.params-list \{[^}]*max-height:/s);
   assert.match(css, /\.field-error:empty, \.status:empty \{ display: none; \}/);
+});
+
+test("popup uses the approved readable typography scale", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /body \{[^}]*font-size: 14px;/s);
+  assert.match(css, /\.brand h1 \{[^}]*font-size: 16px;/s);
+  assert.match(css, /\.table-head \{[^}]*font-size: 11px;/s);
+  assert.match(css, /\.actionbar > span \{[^}]*font-size: 12px;/s);
 });
