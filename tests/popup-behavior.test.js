@@ -336,6 +336,25 @@ test("batch import can replace all parameters from a full URL", async (t) => {
   assert.equal(elements["apply-button"].disabled, false);
 });
 
+test("adding after replace uses a fresh row identity", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1&b=2&c=3" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["import-toggle"].dispatch("click");
+  elements["import-input"].value = "x=1";
+  await elements["import-replace-button"].dispatch("click");
+  elements["new-key"].value = "new";
+  elements["new-value"].value = "4";
+  await elements["add-form"].dispatch("submit");
+
+  const addedValueWrap = elements["params-list"].children[1].children[2];
+  assert.equal(addedValueWrap.children[3].children[1].textContent, "已新增");
+  assert.equal(elements.summary.textContent, "共 2 个参数 · 4 项改动");
+});
+
 test("batch import keeps the panel open and explains invalid input", async (t) => {
   const environment = await loadPopup({
     tabs: [{ id: 7, url: "https://example.com/?a=1" }],

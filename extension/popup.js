@@ -368,7 +368,7 @@ function importRows(mode) {
 
   if (mode === "replace") {
     state.rows = importedRows.map(({ key, value }, index) => ({ id: `row-${index}`, key, value, enabled: true }));
-    nextRowId = state.rows.length;
+    nextRowId = Math.max(state.originalRows.length, state.rows.length);
   } else {
     state.rows.push(...importedRows.map(({ key, value }) => ({ id: `row-${nextRowId++}`, key, value, enabled: true })));
   }
