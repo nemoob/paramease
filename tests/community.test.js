@@ -25,7 +25,7 @@ test("README explains permissions, privacy, installation and testing", async () 
   for (const text of [
     "https://paramease.nemoob.cn",
     "https://github.com/nemoob/paramease",
-    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.1.1.zip",
+    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.2.0.zip",
     "npx skills add nemoob/paramease --skill install-paramease -g",
   ]) {
     assert.match(readme, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));

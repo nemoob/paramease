@@ -7,8 +7,13 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("manifest uses MV3 and only the approved permissions", async () => {
-  const manifest = JSON.parse(await readFile(path.join(root, "extension/manifest.json"), "utf8"));
+  const [manifest, packageJson] = await Promise.all([
+    readFile(path.join(root, "extension/manifest.json"), "utf8").then(JSON.parse),
+    readFile(path.join(root, "package.json"), "utf8").then(JSON.parse),
+  ]);
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.version, "0.2.0");
+  assert.equal(packageJson.version, manifest.version);
   assert.deepEqual(manifest.permissions, ["activeTab", "storage"]);
   assert.equal(manifest.action.default_popup, "popup.html");
   assert.equal("host_permissions" in manifest, false);

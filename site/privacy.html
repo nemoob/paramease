@@ -19,17 +19,33 @@
   <main class="wrap page-main">
     <span class="badge">PRIVACY BY DEFAULT</span>
     <h1>隐私政策</h1>
-    <p class="lead">ParamEase 只在浏览器本地处理当前页面的 URL，不需要账号，也没有遥测。</p>
-    <section class="page-card" aria-labelledby="commitments-title">
-      <h2 id="commitments-title">我们的承诺</h2>
-      <p class="commitment-summary">不收集，不传输，只在本地处理。</p>
+    <p class="lead">ParamEase 只在浏览器本地处理当前标签页的 URL，不需要账号，也没有遥测。</p>
+    <section class="page-card" aria-labelledby="data-title">
+      <h2 id="data-title">读取与用途</h2>
+      <p>只有当用户点击浏览器工具栏中的 ParamEase、打开扩展弹窗时，扩展才会临时读取当前活动标签页的完整 URL；用户在弹窗中点击重新读取时也会再次读取。</p>
       <ul>
-        <li>ParamEase 不收集、保存、传输或出售访问 URL、参数名或参数值。</li>
-        <li>URL 的解析、搜索、编辑和重建全部在浏览器本地完成。</li>
-        <li>扩展不会发送网络请求，也不包含分析、广告或错误追踪服务。</li>
-        <li>浏览器本地存储只保存用户选择的主题名称。</li>
-        <li>卸载扩展会移除该主题设置。</li>
+        <li>读取的 URL 仅用于解析、搜索、编辑和重建查询参数。</li>
+        <li>用户主动粘贴用于批量导入的 URL 或 Query String 也只在弹窗本地解析。</li>
+        <li>只有用户点击“应用并刷新”后，扩展才会使用编辑后的 URL 更新当前标签页。</li>
+        <li>只有用户点击复制按钮后，编辑后的 URL 或产品链接才会写入系统剪贴板。</li>
       </ul>
+    </section>
+    <section class="page-card" aria-labelledby="retention-title">
+      <h2 id="retention-title">保留、共享与删除</h2>
+      <p class="commitment-summary">不上传，不共享，只在本地处理。</p>
+      <ul>
+        <li>当前 URL、导入内容、参数名和参数值只在扩展弹窗打开期间保留在内存中，关闭弹窗后即被清除，不会写入扩展存储。</li>
+        <li>浏览器本地存储只保存用户选择的主题名称，直到用户清除扩展数据或卸载扩展。</li>
+        <li>开发者不收集或接收这些数据；ParamEase 不传输这些数据，也不向广告平台、分析服务或其他第三方共享或出售任何 URL、参数或主题设置。</li>
+        <li>除用户点击“应用并刷新”后触发目标标签页正常导航外，扩展自身不会向开发者或第三方服务发送网络请求，也不包含分析、广告或错误追踪服务。</li>
+      </ul>
+      <p>用户主动复制的内容可能继续保留在系统剪贴板中；用户主动应用 URL 后，Chrome 和目标网站会按各自的正常隐私规则处理该次导航。</p>
+    </section>
+    <section class="page-card" aria-labelledby="policy-title">
+      <h2 id="policy-title">政策与联系</h2>
+      <p>ParamEase 对从 Chrome API 获得的信息的使用遵守 Chrome Web Store 用户数据政策，包括 Limited Use 要求。</p>
+      <p>如对本政策有疑问，请通过 <a href="https://github.com/nemoob/paramease/issues" target="_blank" rel="noreferrer">GitHub Issues</a> 联系开发者。</p>
+      <p>更新日期：2026 年 7 月 14 日</p>
     </section>
     <a class="text-link" href="index.html">← 返回首页</a>
   </main>

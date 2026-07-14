@@ -13,13 +13,14 @@ ParamEase is a local-first Chrome extension for searching, editing, adding, and 
 ## Features
 
 - Search decoded parameter names and values without changing their order.
+- Merge or replace parameters by pasting a complete URL or query string.
 - Edit, add, remove, and undo changes to individual parameters, including duplicate names.
 - Copy the edited URL or apply it to the current tab while preserving its path and fragment.
 - Work entirely in the browser with no account, telemetry, or network requests.
 
 ## Installation
 
-1. [Download ParamEase v0.1.1](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.1.1.zip) and extract it.
+1. [Download ParamEase v0.2.0](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.2.0.zip) and extract it.
 2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose the extracted directory containing `manifest.json`.
@@ -37,7 +38,7 @@ The installed Skill downloads or checks out ParamEase, validates the manifest, a
 
 ## Usage
 
-Open an HTTP or HTTPS page, select ParamEase from the Chrome toolbar, then search or edit its GET parameters. Use **Copy URL** to copy the current result or **Apply and refresh** to navigate the active tab. Unsupported pages such as `chrome://` URLs remain unchanged.
+Open an HTTP or HTTPS page, select ParamEase from the Chrome toolbar, then search or edit its GET parameters. Use **Import** to merge or replace parameters from a complete URL or query string. Use **Copy URL** to copy the current result or **Apply and refresh** to navigate the active tab. Unsupported pages such as `chrome://` URLs remain unchanged.
 
 ## Themes
 

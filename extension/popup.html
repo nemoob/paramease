@@ -43,7 +43,22 @@
           <output id="match-count" for="search-input">0</output>
         </div>
 
-        <div class="table-head" aria-hidden="true"><span>参数名</span><span>参数值</span><span></span></div>
+        <div class="table-head">
+          <span>参数名</span>
+          <span>参数值</span>
+          <button id="import-toggle" type="button" aria-controls="import-panel" aria-expanded="false">导入</button>
+        </div>
+
+        <section id="import-panel" class="import-panel" aria-label="批量导入参数" hidden>
+          <label class="visually-hidden" for="import-input">完整 URL 或 Query String</label>
+          <textarea id="import-input" rows="3" placeholder="粘贴完整 URL 或 a=1&amp;b=2"></textarea>
+          <div class="import-actions">
+            <button id="import-merge-button" type="button">合并参数</button>
+            <button id="import-replace-button" type="button">替换全部</button>
+          </div>
+          <p id="import-error" class="field-error" aria-live="polite"></p>
+        </section>
+
         <div id="params-list" class="params-list" aria-label="URL 参数列表"></div>
         <p id="empty-state" class="empty-state" hidden>当前 URL 没有参数，可以在下方添加。</p>
 

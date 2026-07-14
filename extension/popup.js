@@ -2,6 +2,7 @@ import {
   buildUrl,
   encodeParamValue,
   filterRows,
+  parseImportInput,
   parseUrl,
   validateNewParamKey,
 } from "./url-params.js";
@@ -31,6 +32,12 @@ const elements = {
   matchCount: document.getElementById("match-count"),
   paramsList: document.getElementById("params-list"),
   emptyState: document.getElementById("empty-state"),
+  importToggle: document.getElementById("import-toggle"),
+  importPanel: document.getElementById("import-panel"),
+  importInput: document.getElementById("import-input"),
+  importMergeButton: document.getElementById("import-merge-button"),
+  importReplaceButton: document.getElementById("import-replace-button"),
+  importError: document.getElementById("import-error"),
   addForm: document.getElementById("add-form"),
   newKey: document.getElementById("new-key"),
   newValue: document.getElementById("new-value"),
@@ -58,9 +65,18 @@ function hasLoadedTab() {
 }
 
 function setEditorDisabled(disabled) {
+  elements.importToggle.disabled = disabled;
+  elements.importInput.disabled = disabled;
+  elements.importMergeButton.disabled = disabled;
+  elements.importReplaceButton.disabled = disabled;
   elements.newKey.disabled = disabled;
   elements.newValue.disabled = disabled;
   elements.addButton.disabled = disabled;
+}
+
+function closeImportPanel() {
+  elements.importPanel.hidden = true;
+  elements.importToggle.setAttribute("aria-expanded", "false");
 }
 
 function clearEditorState() {
@@ -71,6 +87,10 @@ function clearEditorState() {
   state.deleted = null;
   nextRowId = 0;
   elements.searchInput.value = "";
+  elements.importInput.value = "";
+  elements.importError.textContent = "";
+  elements.importInput.setAttribute("aria-invalid", "false");
+  closeImportPanel();
   elements.newKey.value = "";
   elements.newValue.value = "";
   elements.addError.textContent = "";
@@ -200,6 +220,40 @@ function addRow() {
   elements.newKey.focus();
 }
 
+function importRows(mode) {
+  if (!hasLoadedTab()) return;
+
+  let importedRows;
+  try {
+    importedRows = parseImportInput(elements.importInput.value);
+  } catch {
+    elements.importError.textContent = "请输入包含参数的完整 URL 或 Query String";
+    elements.importInput.setAttribute("aria-invalid", "true");
+    elements.importInput.focus();
+    return;
+  }
+
+  if (mode === "replace") {
+    state.rows = importedRows.map(({ key, value }, index) => ({ id: `row-${index}`, key, value }));
+    nextRowId = state.rows.length;
+  } else {
+    state.rows.push(...importedRows.map(({ key, value }) => ({ id: `row-${nextRowId++}`, key, value })));
+  }
+
+  state.deleted = null;
+  elements.undoBanner.hidden = true;
+  elements.searchInput.value = "";
+  elements.importInput.value = "";
+  elements.importError.textContent = "";
+  elements.importInput.setAttribute("aria-invalid", "false");
+  closeImportPanel();
+  markDirty();
+  renderRows();
+  setStatus(mode === "replace"
+    ? `已替换为 ${importedRows.length} 个参数`
+    : `已合并 ${importedRows.length} 个参数`);
+}
+
 async function readTheme() {
   let warning = "";
   try {
@@ -242,6 +296,10 @@ async function loadCurrentTab({ confirmDiscard = false } = {}) {
   nextRowId = state.rows.length;
   state.dirty = false;
   state.deleted = null;
+  elements.importInput.value = "";
+  elements.importError.textContent = "";
+  elements.importInput.setAttribute("aria-invalid", "false");
+  closeImportPanel();
   elements.undoBanner.hidden = true;
   elements.copyButton.disabled = false;
   elements.applyButton.disabled = true;
@@ -284,6 +342,17 @@ async function applyUrl() {
 
 function bindEvents() {
   elements.searchInput.addEventListener("input", renderRows);
+  elements.importToggle.addEventListener("click", () => {
+    elements.importPanel.hidden = !elements.importPanel.hidden;
+    elements.importToggle.setAttribute("aria-expanded", String(!elements.importPanel.hidden));
+    if (!elements.importPanel.hidden) elements.importInput.focus();
+  });
+  elements.importInput.addEventListener("input", () => {
+    elements.importError.textContent = "";
+    elements.importInput.setAttribute("aria-invalid", "false");
+  });
+  elements.importMergeButton.addEventListener("click", () => importRows("merge"));
+  elements.importReplaceButton.addEventListener("click", () => importRows("replace"));
   elements.addForm.addEventListener("submit", (event) => { event.preventDefault(); addRow(); });
   elements.undoButton.addEventListener("click", undoDelete);
   elements.shareButton.addEventListener("click", shareProduct);

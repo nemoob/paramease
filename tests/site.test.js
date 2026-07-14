@@ -38,12 +38,13 @@ test("site pages contain the required product, install and privacy content", asy
   assert.equal([...home.matchAll(new RegExp(repositoryUrl, "g"))].length, 3);
   assert.match(home, /ParamEase/);
   assert.match(home, /自动解码/);
+  assert.match(home, /批量导入/);
   assert.match(home, /即时搜索/);
   assert.match(home, /一键应用/);
   assert.match(home, /本地运行/);
   assert.match(home, /install\.html/);
-  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.1\.1\.zip/);
-  assert.match(install, /直接下载 v0\.1\.1/);
+  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.2\.0\.zip/);
+  assert.match(install, /直接下载 v0\.2\.0/);
   assert.match(install, /chrome:\/\/extensions/);
   assert.match(install, /加载已解压的扩展程序/);
   assert.match(privacy, /不收集/);

@@ -11,6 +11,12 @@ const ELEMENT_TAGS = {
   "match-count": "output",
   "params-list": "div",
   "empty-state": "p",
+  "import-toggle": "button",
+  "import-panel": "section",
+  "import-input": "textarea",
+  "import-merge-button": "button",
+  "import-replace-button": "button",
+  "import-error": "p",
   "add-form": "form",
   "new-key": "input",
   "new-value": "input",
@@ -101,6 +107,7 @@ class FakeDocument {
       Object.entries(ELEMENT_TAGS).map(([id, tagName]) => [id, new FakeElement(this, tagName, id)]),
     );
     this.elements["theme-panel"].hidden = true;
+    this.elements["import-panel"].hidden = true;
     this.elements["undo-banner"].hidden = true;
     this.elements["copy-button"].disabled = true;
     this.elements["apply-button"].disabled = true;
@@ -224,6 +231,60 @@ test("share button directly copies the ParamEase product homepage", async (t) =>
   assert.equal(environment.elements.status.textContent, "产品链接复制成功");
 });
 
+test("batch import merges a query string into the current parameters", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["import-toggle"].dispatch("click");
+  assert.equal(elements["import-panel"].hidden, false);
+
+  elements["import-input"].value = "title=%E4%B8%AD%E5%89%A7&tag=first&tag=last";
+  await elements["import-merge-button"].dispatch("click");
+
+  assert.equal(elements["params-list"].children.length, 4);
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1&title=%E4%B8%AD%E5%89%A7&tag=first&tag=last");
+  assert.equal(elements.status.textContent, "已合并 3 个参数");
+  assert.equal(elements["apply-button"].disabled, false);
+});
+
+test("batch import can replace all parameters from a full URL", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?old=1&keep=2" }],
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  await elements["import-toggle"].dispatch("click");
+  elements["import-input"].value = "https://source.example/path?tag=first&tag=last#part";
+  await elements["import-replace-button"].dispatch("click");
+
+  assert.equal(elements["params-list"].children.length, 2);
+  assert.equal(elements["url-input"].value, "https://example.com/?tag=first&tag=last");
+  assert.equal(elements.status.textContent, "已替换为 2 个参数");
+  assert.equal(elements["apply-button"].disabled, false);
+});
+
+test("batch import keeps the panel open and explains invalid input", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+  });
+  t.after(environment.restore);
+
+  const { document, elements } = environment;
+  await elements["import-toggle"].dispatch("click");
+  elements["import-input"].value = "   ";
+  await elements["import-merge-button"].dispatch("click");
+
+  assert.equal(elements["import-panel"].hidden, false);
+  assert.equal(elements["import-error"].textContent, "请输入包含参数的完整 URL 或 Query String");
+  assert.equal(elements["import-input"].attributes.get("aria-invalid"), "true");
+  assert.equal(document.activeElement, elements["import-input"]);
+  assert.equal(elements["url-input"].value, "https://example.com/?a=1");
+});
+
 test("load failure clears and locks the editor against stale apply", async (t) => {
   const environment = await loadPopup({
     tabs: [
@@ -244,6 +305,7 @@ test("load failure clears and locks the editor against stale apply", async (t) =
   assert.equal(elements["new-key"].disabled, true);
   assert.equal(elements["new-value"].disabled, true);
   assert.equal(elements["add-button"].disabled, true);
+  assert.equal(elements["import-toggle"].disabled, true);
 
   elements["new-key"].value = "stale";
   await elements["add-form"].dispatch("submit");

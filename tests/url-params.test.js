@@ -4,6 +4,7 @@ import {
   buildUrl,
   encodeParamValue,
   filterRows,
+  parseImportInput,
   parseUrl,
   validateNewParamKey,
 } from "../extension/url-params.js";
@@ -31,6 +32,27 @@ test("parseUrl rejects malformed URLs", () => {
   assert.throws(() => parseUrl("not a URL"), TypeError);
 });
 
+test("parseImportInput accepts full URLs and query strings", () => {
+  assert.deepEqual(
+    parseImportInput("https://example.com/path?title=%E4%B8%AD%E5%89%A7&tag=first&tag=last#part"),
+    [
+      { id: "row-0", key: "title", value: "中剧" },
+      { id: "row-1", key: "tag", value: "first" },
+      { id: "row-2", key: "tag", value: "last" },
+    ],
+  );
+  assert.deepEqual(parseImportInput("?a=1&empty="), [
+    { id: "row-0", key: "a", value: "1" },
+    { id: "row-1", key: "empty", value: "" },
+  ]);
+});
+
+test("parseImportInput rejects empty input and URLs without parameters", () => {
+  assert.throws(() => parseImportInput("   "), TypeError);
+  assert.throws(() => parseImportInput("https://example.com/path"), TypeError);
+  assert.throws(() => parseImportInput("ftp://example.com/?a=1"), TypeError);
+});
+
 test("buildUrl preserves order, duplicates and fragment", () => {
   const rows = [
     { id: "row-0", key: "tag", value: "first" },
@@ -45,6 +67,25 @@ test("buildUrl preserves order, duplicates and fragment", () => {
 
 test("buildUrl removes the query when no rows remain", () => {
   assert.equal(buildUrl("https://example.com/path?old=1#part", []), "https://example.com/path#part");
+});
+
+test("buildUrl preserves raw query text for unchanged rows", () => {
+  const url = "https://example.com/path?flag&space=hello%20world&lower=%2f&upper=%2F&tag=first&changed=old&tag=last#part";
+  const rows = parseUrl(url);
+  rows.find(({ key }) => key === "changed").value = "new value";
+
+  assert.equal(
+    buildUrl(url, rows),
+    "https://example.com/path?flag&space=hello%20world&lower=%2f&upper=%2F&tag=first&changed=new+value&tag=last#part",
+  );
+});
+
+test("buildUrl keeps raw rows aligned across empty query separators", () => {
+  const url = "https://example.com/?first=%2f&&changed=old";
+  const rows = parseUrl(url);
+  rows.find(({ key }) => key === "changed").value = "new";
+
+  assert.equal(buildUrl(url, rows), "https://example.com/?first=%2f&changed=new");
 });
 
 test("filterRows matches decoded key and value without changing order", () => {

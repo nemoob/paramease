@@ -17,15 +17,50 @@ export function parseUrl(input) {
 
 /**
  * @param {string} input
+ * @returns {ParamRow[]}
+ */
+export function parseImportInput(input) {
+  const value = input.trim();
+  if (!value) throw new TypeError("Import input is empty");
+
+  let url;
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) {
+    url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new TypeError("Unsupported import URL");
+    }
+  } else {
+    const query = value.startsWith("?") ? value.slice(1) : value;
+    url = new URL(`https://paramease.invalid/?${query}`);
+  }
+
+  const rows = parseUrl(url.toString());
+  if (rows.length === 0) throw new TypeError("Import input has no parameters");
+  return rows;
+}
+
+/**
+ * @param {string} input
  * @param {ParamRow[]} rows
  * @returns {string}
  */
 export function buildUrl(input, rows) {
   const url = new URL(input);
-  url.search = "";
-  for (const row of rows) {
-    url.searchParams.append(row.key, row.value);
-  }
+  const rawRows = url.search.slice(1).split("&").filter(Boolean);
+  const originalRows = new Map(parseUrl(input).map((row, index) => [
+    row.id,
+    { ...row, raw: rawRows[index] },
+  ]));
+  const query = rows.map((row) => {
+    const original = originalRows.get(row.id);
+    if (original?.key === row.key && original.value === row.value) {
+      return original.raw;
+    }
+    const params = new URLSearchParams();
+    params.append(row.key, row.value);
+    return params.toString();
+  }).join("&");
+  url.search = query ? `?${query}` : "";
   return url.toString();
 }
 
