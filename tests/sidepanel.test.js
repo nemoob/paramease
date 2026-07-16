@@ -19,6 +19,341 @@ test("side panel exposes capture controls and no remote assets", async () => {
   assert.doesNotMatch(html, /https?:\/\//);
   assert.match(css, /@media\s*\(max-width:/);
   assert.doesNotMatch(script, /fetch\(|XMLHttpRequest|WebSocket/);
+  assert.doesNotMatch(script, /innerHTML/);
+});
+
+const ELEMENT_TAGS = {
+  "open-parameter-tool": "button",
+  "capture-status": "output",
+  "start-capture": "button",
+  "refresh-capture": "button",
+  "pause-capture": "button",
+  "clear-capture": "button",
+  "permission-state": "section",
+  "request-search": "input",
+  "status-filter": "select",
+  "request-count": "output",
+  "request-list": "div",
+  "empty-state": "p",
+  "request-detail": "section",
+  "request-detail-content": "div",
+  "copy-request-url": "button",
+  "copy-request-curl": "button",
+  "edit-request-params": "button",
+  notice: "p",
+};
+
+class FakeElement {
+  constructor(ownerDocument, tagName = "div", id = "") {
+    this.ownerDocument = ownerDocument;
+    this.tagName = tagName.toUpperCase();
+    this.id = id;
+    this.attributes = new Map();
+    this.children = [];
+    this.dataset = {};
+    this.listeners = new Map();
+    this.className = "";
+    this.value = "";
+    this._textContent = "";
+    this.hidden = false;
+    this.disabled = false;
+  }
+
+  get textContent() {
+    return this._textContent + this.children.map((child) => child.textContent ?? "").join("");
+  }
+
+  set textContent(value) {
+    this._textContent = String(value);
+    this.children = [];
+  }
+
+  addEventListener(type, listener) {
+    const listeners = this.listeners.get(type) || [];
+    listeners.push(listener);
+    this.listeners.set(type, listeners);
+  }
+
+  async dispatch(type) {
+    const event = { currentTarget: this, target: this, preventDefault() {} };
+    for (const listener of this.listeners.get(type) || []) await listener(event);
+  }
+
+  setAttribute(name, value) {
+    this.attributes.set(name, String(value));
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name);
+  }
+
+  append(...children) {
+    for (const child of children) {
+      child.parentNode = this;
+      this.children.push(child);
+    }
+  }
+
+  replaceChildren(...children) {
+    this._textContent = "";
+    this.children = [];
+    this.append(...children);
+  }
+
+  focus() {
+    this.ownerDocument.activeElement = this;
+  }
+}
+
+class FakeDocument {
+  constructor() {
+    this.activeElement = null;
+    this.elements = Object.fromEntries(Object.entries(ELEMENT_TAGS).map(([id, tag]) => [
+      id,
+      new FakeElement(this, tag, id),
+    ]));
+    this.elements["permission-state"].hidden = true;
+    this.elements["request-detail"].hidden = true;
+    this.elements["pause-capture"].disabled = true;
+    this.elements["clear-capture"].disabled = true;
+  }
+
+  getElementById(id) {
+    return this.elements[id] || null;
+  }
+
+  createElement(tagName) {
+    return new FakeElement(this, tagName);
+  }
+}
+
+function createEvent() {
+  const listeners = [];
+  return {
+    addListener(listener) { listeners.push(listener); },
+    async emit(value) { for (const listener of listeners) await listener(value); },
+  };
+}
+
+let moduleSequence = 0;
+
+async function loadSidePanel({
+  tab = { id: 7, url: "https://product.example/page" },
+  permissionGranted = true,
+  requestGranted = true,
+  clipboardError = null,
+  popupError = null,
+} = {}) {
+  const document = new FakeDocument();
+  const permissionRequests = [];
+  const permissionChecks = [];
+  const sentMessages = [];
+  const clipboardWrites = [];
+  const tabReloads = [];
+  const sessionWrites = [];
+  const popupOpens = [];
+  const portMessages = [];
+  const port = { name: "capture-panel", onMessage: createEvent(), onDisconnect: createEvent(), postMessage(message) { portMessages.push(message); } };
+  const descriptors = new Map(["document", "window", "chrome", "navigator"].map((name) => [
+    name,
+    Object.getOwnPropertyDescriptor(globalThis, name),
+  ]));
+  const restore = () => {
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  };
+
+  const emptyCapture = { tabId: tab?.id, running: false, startedAt: null, records: [] };
+  let captureState = emptyCapture;
+  Object.defineProperties(globalThis, {
+    document: { configurable: true, value: document },
+    window: { configurable: true, value: { confirm: () => true } },
+    navigator: {
+      configurable: true,
+      value: { clipboard: { async writeText(value) { if (clipboardError) throw clipboardError; clipboardWrites.push(value); } } },
+    },
+    chrome: {
+      configurable: true,
+      value: {
+        permissions: {
+          async contains(permission) { permissionChecks.push(permission); return permissionGranted; },
+          async request(permission) { permissionRequests.push(permission); return requestGranted; },
+        },
+        runtime: {
+          connect() { return port; },
+          async sendMessage(message) {
+            sentMessages.push(message);
+            if (message.type === "capture:start") captureState = { ...captureState, running: true };
+            if (message.type === "capture:pause") captureState = { ...captureState, running: false };
+            if (message.type === "capture:clear") captureState = { ...captureState, records: [] };
+            return { ok: true, state: captureState };
+          },
+        },
+        storage: { session: { async set(value) { sessionWrites.push(value); } } },
+        tabs: {
+          async query() { return tab ? [tab] : []; },
+          async reload(tabId) { tabReloads.push(tabId); },
+        },
+        action: {
+          async openPopup() { popupOpens.push(true); if (popupError) throw popupError; },
+        },
+      },
+    },
+  });
+
+  try {
+    const moduleUrl = new URL("../extension/sidepanel.js", import.meta.url);
+    moduleUrl.searchParams.set("test", String(moduleSequence++));
+    await import(moduleUrl.href);
+    await new Promise((resolve) => setImmediate(resolve));
+  } catch (error) {
+    restore();
+    throw error;
+  }
+
+  return {
+    clipboardWrites, document, elements: document.elements, permissionChecks,
+    permissionRequests, popupOpens, port, portMessages, restore, sentMessages,
+    sessionWrites, tabReloads,
+    async emitState(capture) {
+      captureState = capture;
+      await port.onMessage.emit({ type: "capture:state", state: capture });
+    },
+  };
+}
+
+const selected = {
+  requestId: "newest",
+  tabId: 7,
+  method: "POST",
+  url: "https://api.example.com/search?title=%E4%B8%AD%E5%89%A7&tag=one&tag=two&token=%5B%E5%B7%B2%E9%9A%90%E8%97%8F%5D",
+  domain: "api.example.com",
+  path: "/search?title=%E4%B8%AD%E5%89%A7&tag=one&tag=two&token=%5B%E5%B7%B2%E9%9A%90%E8%97%8F%5D",
+  query: [["title", "中剧"], ["tag", "one"], ["tag", "two"], ["token", "[已隐藏]"]],
+  urlRedacted: true,
+  requestHeaders: [
+    { name: "Accept", value: "application/json", redacted: false },
+    { name: "Authorization", value: "[已隐藏]", redacted: true },
+  ],
+  requestBody: { kind: "json", text: '{\n  "query": "中剧",\n  "password": "[已隐藏]"\n}', truncated: false, unsafeRaw: false },
+  startedAt: 100,
+  completedAt: 132,
+  duration: 32,
+  statusCode: null,
+  error: "net::ERR_FAILED",
+};
+
+const older = {
+  ...selected,
+  requestId: "older",
+  method: "GET",
+  url: "https://api.example.com/list?page=1",
+  path: "/list?page=1",
+  query: [["page", "1"]],
+  urlRedacted: false,
+  requestHeaders: [],
+  requestBody: null,
+  startedAt: 50,
+  completedAt: 60,
+  duration: 10,
+  statusCode: 200,
+  error: "",
+};
+
+test("start requests optional origins only from its click", async (t) => {
+  const env = await loadSidePanel({ permissionGranted: false, requestGranted: true });
+  t.after(env.restore);
+  assert.deepEqual(env.permissionRequests, []);
+  await env.elements["start-capture"].dispatch("click");
+  assert.deepEqual(env.permissionRequests, [{ origins: ["http://*/*", "https://*/*"] }]);
+  assert.deepEqual(env.sentMessages.at(-1), { type: "capture:start", tabId: 7 });
+});
+
+test("denied permission leaves capture stopped", async (t) => {
+  const env = await loadSidePanel({ permissionGranted: false, requestGranted: false });
+  t.after(env.restore);
+  await env.elements["start-capture"].dispatch("click");
+  assert.equal(env.elements["capture-status"].textContent, "未授权");
+  assert.match(env.elements["permission-state"].textContent, /需要访问页面请求/);
+  assert.equal(env.sentMessages.some(({ type }) => type === "capture:start"), false);
+});
+
+test("refresh capture clears, starts, then reloads the active tab", async (t) => {
+  const env = await loadSidePanel({ permissionGranted: true });
+  t.after(env.restore);
+  await env.elements["refresh-capture"].dispatch("click");
+  assert.deepEqual(env.sentMessages.slice(-2), [
+    { type: "capture:clear", tabId: 7 },
+    { type: "capture:start", tabId: 7 },
+  ]);
+  assert.deepEqual(env.tabReloads, [7]);
+});
+
+test("unsupported pages disable capture without requesting origins", async (t) => {
+  const env = await loadSidePanel({ tab: { id: 7, url: "chrome://settings/" }, permissionGranted: false });
+  t.after(env.restore);
+  assert.equal(env.elements["capture-status"].textContent, "不支持此页面");
+  assert.equal(env.elements["start-capture"].disabled, true);
+  await env.elements["start-capture"].dispatch("click");
+  assert.deepEqual(env.permissionRequests, []);
+});
+
+test("renders, filters, copies, and hands selected URL to the popup", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  await env.emitState({ tabId: 7, running: true, startedAt: 1, records: [older, selected] });
+
+  assert.equal(env.elements["request-list"].children.length, 2);
+  assert.equal(env.elements["request-count"].textContent, "2");
+  assert.equal(env.elements["empty-state"].hidden, true);
+  await env.elements["request-list"].children[0].dispatch("click");
+  assert.match(env.elements["request-detail-content"].textContent, /tag\s+one/);
+  assert.match(env.elements["request-detail-content"].textContent, /tag\s+two/);
+  assert.match(env.elements["request-detail-content"].textContent, /net::ERR_FAILED/);
+  assert.match(env.elements["request-detail-content"].textContent, /32 ms/);
+  assert.match(env.elements["request-detail-content"].textContent, /Authorization\s+\[已隐藏\]/);
+  assert.match(env.elements["request-detail-content"].textContent, /"query": "中剧"/);
+
+  env.elements["request-search"].value = "中剧";
+  await env.elements["request-search"].dispatch("input");
+  assert.equal(env.elements["request-count"].textContent, "1");
+  env.elements["request-search"].value = "";
+  env.elements["status-filter"].value = "failed";
+  await env.elements["status-filter"].dispatch("change");
+  assert.equal(env.elements["request-count"].textContent, "1");
+
+  await env.elements["copy-request-url"].dispatch("click");
+  assert.deepEqual(env.clipboardWrites, [selected.url]);
+  await env.elements["copy-request-curl"].dispatch("click");
+  assert.doesNotMatch(env.clipboardWrites.at(-1), /Authorization|Cookie|secret/);
+  await env.elements["edit-request-params"].dispatch("click");
+  assert.deepEqual(env.sessionWrites.at(-1), { interfaceDraft: { tabId: 7, url: selected.url } });
+  assert.equal(env.popupOpens.length, 1);
+});
+
+test("popup failure safely copies the selected interface URL", async (t) => {
+  const env = await loadSidePanel({ popupError: new Error("unavailable") });
+  t.after(env.restore);
+  await env.emitState({ tabId: 7, running: false, startedAt: 1, records: [selected] });
+  await env.elements["edit-request-params"].dispatch("click");
+  assert.deepEqual(env.sessionWrites, [{ interfaceDraft: { tabId: 7, url: selected.url } }]);
+  assert.deepEqual(env.clipboardWrites, [selected.url]);
+  assert.match(env.elements.notice.textContent, /URL 已复制/);
+});
+
+test("pause, clear, and disconnect keep understandable states", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  await env.emitState({ tabId: 7, running: true, startedAt: 1, records: [older] });
+  await env.elements["pause-capture"].dispatch("click");
+  assert.deepEqual(env.sentMessages.at(-1), { type: "capture:pause", tabId: 7 });
+  await env.elements["clear-capture"].dispatch("click");
+  assert.deepEqual(env.sentMessages.at(-1), { type: "capture:clear", tabId: 7 });
+  await env.port.onDisconnect.emit();
+  assert.equal(env.elements["capture-status"].textContent, "连接已断开");
+  assert.match(env.elements.notice.textContent, /重新打开/);
 });
 
 test("side panel keeps content and notice in stable grid areas", async () => {
