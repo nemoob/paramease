@@ -128,6 +128,7 @@ class FakeDocument {
       Object.entries(ELEMENT_TAGS).map(([id, tagName]) => [id, new FakeElement(this, tagName, id)]),
     );
     this.elements["theme-panel"].hidden = true;
+    this.elements["open-capture-button"].disabled = true;
     this.elements["interface-draft-banner"].hidden = true;
     this.elements["timestamp-panel"].hidden = true;
     this.elements["converted-grid"].hidden = true;
@@ -286,6 +287,7 @@ test("capture entry opens the side panel for the current tab", async (t) => {
   const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
   t.after(environment.restore);
 
+  assert.equal(environment.elements["open-capture-button"].disabled, false);
   await environment.elements["open-capture-button"].dispatch("click");
 
   assert.deepEqual(environment.sentMessages.at(-1), { type: "capture:open-panel", tabId: 7 });

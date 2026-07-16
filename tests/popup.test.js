@@ -38,6 +38,7 @@ test("popup exposes every required control and no remote assets", async () => {
   }
   assert.match(html, /<script type="module" src="popup\.js"><\/script>/);
   assert.match(html, /id="open-capture-button"[^>]*aria-label="打开接口抓取侧边栏"/);
+  assert.match(html, /id="open-capture-button"[^>]*disabled/);
   assert.doesNotMatch(html, /id=["']reload-button["']/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script[^>]*>\s*[^<]/);
