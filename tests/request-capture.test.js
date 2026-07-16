@@ -108,6 +108,31 @@ test("builds shell-safe cURL without protected headers", () => {
   assert.match(result.command, /Content-Type: application\/json/);
   assert.doesNotMatch(result.command, /Bearer secret|Authorization/);
   assert.equal(result.redacted, true);
+  assert.equal(result.omittedHeaders, true);
+});
+
+test("cURL keeps only explicitly safe headers case-insensitively", () => {
+  const record = {
+    ...createRequestRecord({ requestId: "safe-headers", tabId: 7, method: "GET", url: "https://api.example.com/items", timeStamp: 1 }),
+    requestHeaders: sanitizeHeaders([
+      { name: "aCcEpT", value: "application/json" },
+      { name: "CONTENT-TYPE", value: "application/json" },
+      { name: "Referer", value: "https://product.example/?token=leaked-secret" },
+      { name: "Origin", value: "https://product.example" },
+      { name: "Host", value: "api.example.com" },
+      { name: "Content-Length", value: "12" },
+      { name: "User-Agent", value: "browser-details" },
+      { name: "Sec-Fetch-Site", value: "cross-site" },
+    ]),
+    requestBody: null,
+  };
+
+  const result = buildSanitizedCurl(record);
+  assert.match(result.command, /aCcEpT: application\/json/);
+  assert.match(result.command, /CONTENT-TYPE: application\/json/);
+  assert.doesNotMatch(result.command, /Referer|leaked-secret|Origin|Host|Content-Length|User-Agent|Sec-Fetch/i);
+  assert.equal(result.redacted, false);
+  assert.equal(result.omittedHeaders, true);
 });
 
 test("searches decoded values and keeps the newest records", () => {

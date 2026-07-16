@@ -316,21 +316,36 @@ test("renders, filters, copies, and hands selected URL to the popup", async (t) 
   assert.match(env.elements["request-detail-content"].textContent, /Authorization\s+\[已隐藏\]/);
   assert.match(env.elements["request-detail-content"].textContent, /"query": "中剧"/);
 
+  await env.elements["request-list"].children[1].dispatch("click");
+  assert.equal(env.elements["request-detail-content"].textContent.includes(older.url), true);
   env.elements["request-search"].value = "中剧";
   await env.elements["request-search"].dispatch("input");
   assert.equal(env.elements["request-count"].textContent, "1");
+  assert.equal(env.elements["request-detail-content"].textContent.includes(selected.url), true);
   env.elements["request-search"].value = "";
+  await env.elements["request-search"].dispatch("input");
   env.elements["status-filter"].value = "failed";
   await env.elements["status-filter"].dispatch("change");
   assert.equal(env.elements["request-count"].textContent, "1");
+  assert.equal(env.elements["request-detail-content"].textContent.includes(selected.url), true);
 
   await env.elements["copy-request-url"].dispatch("click");
   assert.deepEqual(env.clipboardWrites, [selected.url]);
   await env.elements["copy-request-curl"].dispatch("click");
   assert.doesNotMatch(env.clipboardWrites.at(-1), /Authorization|Cookie|secret/);
+  assert.match(env.elements.notice.textContent, /非必要请求头已省略/);
   await env.elements["edit-request-params"].dispatch("click");
   assert.deepEqual(env.sessionWrites.at(-1), { interfaceDraft: { tabId: 7, url: selected.url } });
   assert.equal(env.popupOpens.length, 1);
+
+  env.elements["status-filter"].value = "5xx";
+  await env.elements["status-filter"].dispatch("change");
+  assert.equal(env.elements["request-count"].textContent, "0");
+  assert.equal(env.elements["request-detail"].hidden, true);
+  assert.equal(env.elements["copy-request-url"].disabled, true);
+  const writesBeforeDisabledCopy = env.clipboardWrites.length;
+  await env.elements["copy-request-url"].dispatch("click");
+  assert.equal(env.clipboardWrites.length, writesBeforeDisabledCopy);
 });
 
 test("popup failure safely copies the selected interface URL", async (t) => {

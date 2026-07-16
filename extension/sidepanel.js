@@ -170,8 +170,10 @@ function renderControls() {
 }
 
 function render(options) {
-  if (state.selectedRequestId && !selectedRecord()) state.selectedRequestId = null;
-  if (!state.selectedRequestId) state.selectedRequestId = visibleRecords()[0]?.requestId || null;
+  const records = visibleRecords();
+  if (!records.some(({ requestId }) => requestId === state.selectedRequestId)) {
+    state.selectedRequestId = records[0]?.requestId || null;
+  }
   renderControls();
   renderRequestList(options);
   renderRequestDetail();
@@ -278,6 +280,7 @@ elements.copyRequestCurl.addEventListener("click", () => runAction(async () => {
   const result = buildSanitizedCurl(requireSelectedHttpRequest());
   const notes = [];
   if (result.redacted) notes.push("敏感字段已隐藏");
+  if (result.omittedHeaders) notes.push("非必要请求头已省略");
   if (result.omittedRawBody) notes.push("原始请求体已省略");
   await copyText(result.command, `cURL 已复制${notes.length ? `，${notes.join("，")}` : ""}。`);
 }));

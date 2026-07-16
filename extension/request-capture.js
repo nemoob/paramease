@@ -3,6 +3,7 @@ export const MAX_RECORDS = 200;
 
 const SENSITIVE_NAME = /(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|token|secret|session|api[-_]?key)/i;
 const REDACTED_VALUE = "[已隐藏]";
+const CURL_HEADER_ALLOWLIST = new Set(["accept", "content-type"]);
 
 function shellQuote(value) {
   return `'${String(value).replaceAll("'", `'"'"'`)}'`;
@@ -149,7 +150,13 @@ export function decodeRequestBody(requestBody) {
 
 export function buildSanitizedCurl(record) {
   const headers = record.requestHeaders || [];
-  const safeHeaders = headers.filter(({ name, redacted }) => !redacted && !SENSITIVE_NAME.test(name));
+  const safeHeaders = headers.filter(({ name, redacted }) => (
+    CURL_HEADER_ALLOWLIST.has(name.toLocaleLowerCase())
+    && !redacted
+    && !SENSITIVE_NAME.test(name)
+  ));
+  const omittedHeaders = headers.length !== safeHeaders.length;
+  const redactedHeaders = headers.some(({ name, redacted }) => redacted || SENSITIVE_NAME.test(name));
   const body = record.requestBody;
   const omittedRawBody = Boolean(body?.unsafeRaw);
   const sanitizedUrl = sanitizeRequestUrl(record.url);
@@ -165,7 +172,8 @@ export function buildSanitizedCurl(record) {
   return {
     command: parts.join(" "),
     redacted: Boolean(record.urlRedacted) || sanitizedUrl.redacted
-      || headers.length !== safeHeaders.length || Boolean(body?.text?.includes(REDACTED_VALUE)),
+      || redactedHeaders || Boolean(body?.text?.includes(REDACTED_VALUE)),
+    omittedHeaders,
     omittedRawBody,
   };
 }
