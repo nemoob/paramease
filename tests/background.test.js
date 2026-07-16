@@ -239,6 +239,85 @@ test("recovers from a session quota rejection without diverging UI state", async
   assert.equal(state.records.at(-1).requestId, "after-quota");
 });
 
+test("queued tab updates cannot restore records removed by the session budget", async (t) => {
+  const largeBody = "x".repeat(64 * 1024);
+  const makeRecord = (requestId, startedAt) => ({
+    requestId,
+    tabId: requestId.startsWith("a") ? 7 : 8,
+    method: "POST",
+    url: `https://api.example.com/${requestId}`,
+    domain: "api.example.com",
+    path: `/${requestId}`,
+    query: [],
+    requestHeaders: [],
+    requestBody: { kind: "raw", text: largeBody, truncated: false, unsafeRaw: true },
+    startedAt,
+  });
+  const initialSession = {
+    "capture:7": {
+      tabId: 7, running: true, startedAt: 1, omittedRecords: 0,
+      records: Array.from({ length: 40 }, (_, index) => makeRecord(`a${index}`, 100 + index)),
+    },
+    "capture:8": {
+      tabId: 8, running: true, startedAt: 1, omittedRecords: 0,
+      records: Array.from({ length: 40 }, (_, index) => makeRecord(`b${index}`, index)),
+    },
+  };
+  const env = await loadBackground(initialSession);
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:get-state", tabId: 7 });
+  await env.sendMessage({ type: "capture:get-state", tabId: 8 });
+  const gate = env.blockNextSessionSet();
+
+  const firstUpdate = env.emitRequest({ requestId: "a-new", tabId: 7, timeStamp: 1_000 });
+  await gate.started;
+  const queuedUpdate = env.emitRequest({ requestId: "b-new", tabId: 8, timeStamp: 1_001 });
+  gate.release();
+  await Promise.all([firstUpdate, queuedUpdate]);
+
+  const tab8 = env.session["capture:8"];
+  const captureStates = Object.fromEntries(Object.entries(env.session)
+    .filter(([key]) => key.startsWith("capture:")));
+  const bytes = new TextEncoder().encode(JSON.stringify(captureStates)).byteLength;
+  assert.ok(bytes <= 4 * 1024 * 1024);
+  assert.ok(tab8.omittedRecords > 0);
+  assert.equal(tab8.records.some(({ requestId }) => requestId === "b0"), false);
+  assert.equal(tab8.records.some(({ requestId }) => requestId === "b-new"), true);
+});
+
+test("a delayed cross-tab load cannot overwrite a budget-trimmed state", async (t) => {
+  const largeBody = "x".repeat(64 * 1024);
+  const makeState = (tabId, prefix, startedAt) => ({
+    tabId, running: true, startedAt: 1, omittedRecords: 0,
+    records: Array.from({ length: 40 }, (_, index) => ({
+      requestId: `${prefix}${index}`,
+      tabId,
+      method: "POST",
+      url: `https://api.example.com/${prefix}${index}`,
+      requestHeaders: [],
+      requestBody: { kind: "raw", text: largeBody, truncated: false, unsafeRaw: true },
+      startedAt: startedAt + index,
+    })),
+  });
+  const env = await loadBackground({
+    "capture:7": makeState(7, "a", 100),
+    "capture:8": makeState(8, "b", 0),
+  });
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:get-state", tabId: 7 });
+  const gate = env.blockNextSessionGet();
+
+  const staleLoad = env.sendMessage({ type: "capture:get-state", tabId: 8 });
+  await gate.started;
+  await env.emitRequest({ requestId: "a-new", tabId: 7, timeStamp: 1_000 });
+  gate.release();
+
+  const loaded = (await staleLoad).state;
+  assert.deepEqual(loaded, env.session["capture:8"]);
+  assert.ok(loaded.omittedRecords > 0);
+  assert.equal(loaded.records.some(({ requestId }) => requestId === "b0"), false);
+});
+
 test("pause retains, clear removes, and tab close deletes state", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);

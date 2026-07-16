@@ -6,20 +6,45 @@ export const MAX_CAPTURE_SESSION_BYTES = 4 * 1024 * 1024;
 const SENSITIVE_NAME = /(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|token|secret|session|api[-_]?key|access[-_]?key|credential|signature|jwt|auth|client[-_]?secret|(?:^|[-_])code$|(?:^|[-_])state$)/i;
 const REDACTED_VALUE = "[已隐藏]";
 const CURL_HEADER_ALLOWLIST = new Set(["accept", "content-type"]);
+const MAX_REDACTION_DEPTH = 20;
+const MAX_JSON_STRING_LAYERS = 20;
 
 function shellQuote(value) {
   return `'${String(value).replaceAll("'", `'"'"'`)}'`;
 }
 
-function redactValues(value) {
+function redactValues(value, depth = 0) {
+  if (depth >= MAX_REDACTION_DEPTH) {
+    return REDACTED_VALUE;
+  }
   if (Array.isArray(value)) {
-    return value.map(redactValues);
+    return value.map((item) => redactValues(item, depth + 1));
   }
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.entries(value).map(([name, nestedValue]) => [
       name,
-      SENSITIVE_NAME.test(name) ? REDACTED_VALUE : redactValues(nestedValue),
+      SENSITIVE_NAME.test(name) ? REDACTED_VALUE : redactValues(nestedValue, depth + 1),
     ]));
+  }
+  if (typeof value === "string") {
+    let parsed = value;
+    for (let layers = 1; layers <= MAX_JSON_STRING_LAYERS; layers += 1) {
+      const trimmed = parsed.trim();
+      if (!["{", "[", "\""].includes(trimmed[0])) break;
+      try {
+        parsed = JSON.parse(parsed);
+        if (parsed && typeof parsed === "object") {
+          let redacted = JSON.stringify(redactValues(parsed, depth + 1));
+          for (let encodedLayer = 1; encodedLayer < layers; encodedLayer += 1) {
+            redacted = JSON.stringify(redacted);
+          }
+          return redacted;
+        }
+      } catch {
+        break;
+      }
+      if (typeof parsed !== "string") break;
+    }
   }
   return value;
 }
@@ -154,10 +179,10 @@ export function decodeRequestBody(requestBody) {
     return { kind: "empty", text: "", truncated: false, unsafeRaw: false };
   }
 
-  const decoded = new TextDecoder().decode(raw.bytes);
   if (raw.truncated) {
-    return { kind: "raw", text: decoded, truncated: true, unsafeRaw: true };
+    return { kind: "raw", text: "[请求体过大，内容已省略]", truncated: true, unsafeRaw: true };
   }
+  const decoded = new TextDecoder().decode(raw.bytes);
   try {
     const limited = limitUtf8(JSON.stringify(redactValues(JSON.parse(decoded)), null, 2));
     return { kind: "json", ...limited, unsafeRaw: false };

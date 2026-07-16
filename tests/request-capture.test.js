@@ -74,9 +74,39 @@ test("redacts common credential and OAuth field names", () => {
   assert.doesNotMatch(record.url, /oauth-code|oauth-state|signed/);
   assert.equal(new URL(record.url).searchParams.get("safe"), "1");
 
-  const body = decodeRequestBody({ formData: { credential: ["secret"], nested: [JSON.stringify({ jwt: "secret" })] } });
+  const body = decodeRequestBody({ formData: { credential: ["secret"], nested: [JSON.stringify({ jwt: "nested-jwt" })] } });
   assert.doesNotMatch(body.text, /"credential": \[\s*"secret"/);
+  assert.doesNotMatch(body.text, /nested-jwt/);
   assert.match(body.text, /\[已隐藏\]/);
+});
+
+test("redacts credentials inside JSON-encoded string fields", () => {
+  const raw = new TextEncoder().encode(JSON.stringify({
+    payload: JSON.stringify({ jwt: "raw-json-jwt", code: "raw-oauth-code", state: "raw-oauth-state" }),
+  })).buffer;
+  const body = decodeRequestBody({ raw: [{ bytes: raw }] });
+  assert.equal(body.kind, "json");
+  assert.doesNotMatch(body.text, /raw-json-jwt|raw-oauth-code|raw-oauth-state/);
+
+  const record = {
+    ...createRequestRecord({ requestId: "nested-json", tabId: 7, method: "POST", url: "https://api.example.com", timeStamp: 1 }),
+    requestBody: body,
+  };
+  assert.doesNotMatch(buildSanitizedCurl(record).command, /raw-json-jwt|raw-oauth-code|raw-oauth-state/);
+});
+
+test("redacts credentials inside repeatedly JSON-encoded strings", () => {
+  const secrets = { jwt: "double-jwt", code: "double-code", state: "double-state" };
+  const raw = new TextEncoder().encode(JSON.stringify({
+    payload: JSON.stringify(JSON.stringify(secrets)),
+  })).buffer;
+  const body = decodeRequestBody({ raw: [{ bytes: raw }] });
+  const record = {
+    ...createRequestRecord({ requestId: "double-json", tabId: 7, method: "POST", url: "https://api.example.com", timeStamp: 1 }),
+    requestBody: body,
+  };
+  assert.doesNotMatch(body.text, /double-jwt|double-code|double-state/);
+  assert.doesNotMatch(buildSanitizedCurl(record).command, /double-jwt|double-code|double-state/);
 });
 
 test("sanitizes URL credentials and sensitive query values before capture", () => {
@@ -126,6 +156,20 @@ test("limits raw request bytes before decoding or parsing", () => {
   assert.equal(body.truncated, true);
   assert.equal(body.unsafeRaw, true);
   assert.ok(new TextEncoder().encode(body.text).byteLength <= MAX_BODY_BYTES);
+});
+
+test("omits truncated JSON instead of storing a partially redacted body", () => {
+  const secret = "must-not-survive-truncation";
+  const bytes = new TextEncoder().encode(JSON.stringify({
+    token: secret,
+    padding: "x".repeat(MAX_BODY_BYTES),
+  })).buffer;
+  const body = decodeRequestBody({ raw: [{ bytes }] });
+  assert.equal(body.kind, "raw");
+  assert.equal(body.truncated, true);
+  assert.equal(body.unsafeRaw, true);
+  assert.equal(body.text, "[请求体过大，内容已省略]");
+  assert.doesNotMatch(body.text, new RegExp(secret));
 });
 
 test("builds shell-safe cURL without protected headers", () => {

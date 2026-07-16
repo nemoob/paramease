@@ -56,6 +56,9 @@ async function loadState(tabId) {
     if (removedTabs.has(tabId) || tabGeneration(tabId) !== generation) {
       return states.get(tabId) ?? emptyState(tabId);
     }
+    if (states.has(tabId)) {
+      return states.get(tabId);
+    }
     const state = stored[key] ?? emptyState(tabId);
     states.set(tabId, state);
     return state;
@@ -77,57 +80,56 @@ function broadcast(state) {
   }
 }
 
-async function saveState(state) {
-  return enqueueStorageTransition(async () => {
-    const stored = await chrome.storage.session.get(null);
-    let captureStates = Object.fromEntries(Object.entries(stored)
-      .filter(([key]) => key.startsWith("capture:")));
-    captureStates[storageKey(state.tabId)] = state;
-    let budget = MAX_CAPTURE_SESSION_BYTES;
+async function persistState(state) {
+  const stored = await chrome.storage.session.get(null);
+  let captureStates = Object.fromEntries(Object.entries(stored)
+    .filter(([key]) => key.startsWith("capture:")));
+  captureStates[storageKey(state.tabId)] = state;
+  let budget = MAX_CAPTURE_SESSION_BYTES;
 
-    while (true) {
-      const fitted = fitCaptureStatesForSession(captureStates, budget);
-      try {
-        await chrome.storage.session.set(fitted);
-        for (const [key, fittedState] of Object.entries(fitted)) {
-          const tabId = Number(key.slice("capture:".length));
-          if (!Number.isInteger(tabId) || removedTabs.has(tabId)) continue;
-          states.set(tabId, fittedState);
-          broadcast(fittedState);
-        }
-        return fitted[storageKey(state.tabId)] ?? emptyState(state.tabId);
-      } catch (error) {
-        if (!/quota|QUOTA_BYTES/i.test(error?.message || "") || budget <= 64 * 1024) throw error;
-        captureStates = fitted;
-        budget = Math.max(64 * 1024, Math.floor(budget / 2));
+  while (true) {
+    const fitted = fitCaptureStatesForSession(captureStates, budget);
+    try {
+      await chrome.storage.session.set(fitted);
+      for (const [key, fittedState] of Object.entries(fitted)) {
+        const tabId = Number(key.slice("capture:".length));
+        if (!Number.isInteger(tabId) || removedTabs.has(tabId)) continue;
+        states.set(tabId, fittedState);
+        broadcast(fittedState);
       }
+      return fitted[storageKey(state.tabId)] ?? emptyState(state.tabId);
+    } catch (error) {
+      if (!/quota|QUOTA_BYTES/i.test(error?.message || "") || budget <= 64 * 1024) throw error;
+      captureStates = fitted;
+      budget = Math.max(64 * 1024, Math.floor(budget / 2));
     }
+  }
+}
+
+function updateState(tabId, updater, fallback = emptyState(tabId)) {
+  return enqueueStorageTransition(() => {
+    const current = states.get(tabId) ?? fallback;
+    const next = updater(current);
+    return next ? persistState(next) : current;
   });
 }
 
 function mergeEvent(details, eventName) {
-  return enqueueTabTransition(details.tabId, async () => {
-    const state = states.get(details.tabId);
-    if (removedTabs.has(details.tabId) || state?.running !== true) {
-      return;
-    }
-
+  return enqueueTabTransition(details.tabId, () => updateState(details.tabId, (state) => {
+    if (removedTabs.has(details.tabId) || state?.running !== true) return null;
     const index = state.records.findIndex(({ requestId }) => requestId === details.requestId);
     const existing = index === -1 ? createRequestRecord(details) : state.records[index];
     const record = mergeRequestEvent(existing, eventName, details);
     const records = [...state.records];
-    if (index === -1) {
-      records.push(record);
-    } else {
-      records[index] = record;
-    }
+    if (index === -1) records.push(record);
+    else records[index] = record;
     const trimmedRecords = trimRequestRecords(records);
-    await saveState({
+    return {
       ...state,
       omittedRecords: (state.omittedRecords || 0) + records.length - trimmedRecords.length,
       records: trimmedRecords,
-    });
-  });
+    };
+  }));
 }
 
 function handleBeforeRequest(details) {
@@ -159,7 +161,7 @@ async function handleMessage(message) {
     const state = await enqueueTabTransition(message.tabId, async () => {
       const reset = removedTabs.delete(message.tabId);
       const current = reset ? emptyState(message.tabId) : await loadState(message.tabId);
-      return saveState({ ...current, running: true, startedAt: Date.now() });
+      return updateState(message.tabId, (latest) => ({ ...latest, running: true, startedAt: Date.now() }), current);
     });
     return { ok: true, state };
   }
@@ -176,9 +178,9 @@ async function handleMessage(message) {
     if (removedTabs.has(message.tabId)) {
       return emptyState(message.tabId);
     }
-    return message.type === "capture:pause"
-      ? saveState({ ...current, running: false })
-      : saveState({ ...current, omittedRecords: 0, records: [] });
+    return updateState(message.tabId, (latest) => (message.type === "capture:pause"
+      ? { ...latest, running: false }
+      : { ...latest, omittedRecords: 0, records: [] }), current);
   });
   return { ok: true, state };
 }
@@ -257,7 +259,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (removedTabs.has(tabId) || tabGeneration(tabId) !== generation) {
         return;
       }
-      await saveState({ ...state, running: false });
+      await updateState(tabId, (latest) => ({ ...latest, running: false }), state);
     });
   });
 });
