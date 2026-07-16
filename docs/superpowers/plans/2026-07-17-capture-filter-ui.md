@@ -130,6 +130,7 @@ git commit -m "feat: copy captured URLs from the request list"
 **Files:**
 - Modify: `extension/sidepanel.html`
 - Modify: `extension/sidepanel.css`
+- Modify: `extension/sidepanel.js`
 - Modify: `tests/sidepanel.test.js`
 
 **Interfaces:**
@@ -138,7 +139,7 @@ git commit -m "feat: copy captured URLs from the request list"
 
 - [ ] **Step 1: Write failing structural tests**
 
-Assert the HTML contains `.capture-setup`, `.capture-filter-field`, `.results-header`, and the CSS defines card surfaces, `.request-row-main`, `.request-row-copy`, method/status badges, a mobile breakpoint, focus-visible styles, and no remote assets or nested scroll areas.
+Assert the HTML contains `.capture-setup`, `.capture-filter-field`, `.results-header`, and the CSS defines card surfaces, `.request-row-main`, `.request-row-copy`, method/status badges, a mobile breakpoint, focus-visible styles, and no remote assets or nested scroll areas. Assert request selection uses `aria-pressed` on the main button instead of invalid `aria-selected` on a generic container.
 
 - [ ] **Step 2: Verify RED**
 
@@ -146,7 +147,7 @@ Run `node --test tests/sidepanel.test.js`. Expected: new structure/style asserti
 
 - [ ] **Step 3: Apply the visual system**
 
-Reorganize existing controls into setup and results cards. Use the existing theme variables plus card radius, small elevation, stronger label hierarchy, grid-based rows, and responsive stacking below 420px. Keep every interactive target at least 42px and preserve reduced-motion support.
+Move the parameter-tool action into the header, reorganize existing controls into setup and results cards, and render separate method/status badges. Use `aria-pressed` on `.request-row-main`, with `data-selected` on the container for styling. Use the existing theme variables plus card radius, small elevation, stronger label hierarchy, grid-based rows, and responsive stacking below 420px. Keep every interactive target at least 42px and preserve reduced-motion support.
 
 - [ ] **Step 4: Verify GREEN**
 
@@ -155,7 +156,7 @@ Run `node --test tests/sidepanel.test.js`. Expected: behavior and static style t
 - [ ] **Step 5: Commit**
 
 ```bash
-git add extension/sidepanel.html extension/sidepanel.css tests/sidepanel.test.js
+git add extension/sidepanel.html extension/sidepanel.css extension/sidepanel.js tests/sidepanel.test.js
 git commit -m "style: refine the request capture workspace"
 ```
 
