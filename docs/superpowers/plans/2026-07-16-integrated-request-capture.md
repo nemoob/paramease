@@ -274,7 +274,7 @@ assert.equal("host_permissions" in manifest, false);
 assert.equal("content_scripts" in manifest, false);
 ```
 
-Require package syntax checks for `request-capture.js`, `background.js`, and `sidepanel.js` in `tests/site.test.js`.
+Require package syntax checks for `request-capture.js` and `background.js` in `tests/site.test.js`. Task 3 adds the `sidepanel.js` syntax check after that file exists.
 
 - [ ] **Step 2: Verify the metadata tests fail**
 
@@ -297,7 +297,7 @@ Preserve icons and `action.default_popup`, then add:
 Set both versions to `0.4.0` and set `package.json` check to:
 
 ```json
-"check": "node --check extension/url-params.js && node --check extension/timestamp.js && node --check extension/request-capture.js && node --check extension/background.js && node --check extension/popup.js && node --check extension/sidepanel.js && node --check site/app.js && node --test"
+"check": "node --check extension/url-params.js && node --check extension/timestamp.js && node --check extension/request-capture.js && node --check extension/background.js && node --check extension/popup.js && node --check site/app.js && node --test"
 ```
 
 - [ ] **Step 4: Write failing fake-Chrome service-worker tests**
@@ -401,6 +401,8 @@ git commit -m "feat: add tab-isolated request capture service"
 - Create: `extension/sidepanel.js`
 - Create: `tests/sidepanel.test.js`
 - Modify: `tests/popup.test.js`
+- Modify: `package.json`
+- Modify: `tests/site.test.js`
 
 **Interfaces:**
 - Consumes: Task 2 runtime message and port protocol.
@@ -543,6 +545,8 @@ export function captureElements(root = document) {
   ].map(([name, id]) => [name, root.getElementById(id)]));
 }
 ```
+
+Add `node --check extension/sidepanel.js` to `package.json` immediately after the background syntax check, and add the matching assertion to `tests/site.test.js`.
 
 - [ ] **Step 6: Run static and full checks**
 
