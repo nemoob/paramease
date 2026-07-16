@@ -400,7 +400,6 @@ git commit -m "feat: add tab-isolated request capture service"
 - Create: `extension/sidepanel.css`
 - Create: `extension/sidepanel.js`
 - Create: `tests/sidepanel.test.js`
-- Modify: `tests/popup.test.js`
 - Modify: `package.json`
 - Modify: `tests/site.test.js`
 
@@ -437,13 +436,11 @@ test("side panel exposes capture controls and no remote assets", async () => {
 });
 ```
 
-Extend `tests/popup.test.js` to require `open-capture-button` with an accessible label in the popup.
-
 - [ ] **Step 2: Run static contracts and verify failure**
 
-Run `node --test tests/sidepanel.test.js tests/popup.test.js`.
+Run `node --test tests/sidepanel.test.js`.
 
-Expected: FAIL because the side-panel files and popup capture button are missing.
+Expected: FAIL because the side-panel files are missing.
 
 - [ ] **Step 3: Create semantic side-panel HTML**
 
@@ -553,7 +550,7 @@ Add `node --check extension/sidepanel.js` to `package.json` immediately after th
 Run:
 
 ```bash
-node --test tests/sidepanel.test.js tests/popup.test.js
+node --test tests/sidepanel.test.js tests/site.test.js
 npm run check
 ```
 
@@ -562,7 +559,7 @@ Expected: static contracts PASS and the full suite remains green.
 - [ ] **Step 7: Commit the shell**
 
 ```bash
-git add extension/sidepanel.html extension/sidepanel.css extension/sidepanel.js tests/sidepanel.test.js tests/popup.test.js
+git add extension/sidepanel.html extension/sidepanel.css extension/sidepanel.js tests/sidepanel.test.js package.json tests/site.test.js
 git commit -m "feat: add request capture side panel shell"
 ```
 
@@ -687,6 +684,8 @@ git commit -m "feat: add request capture side panel behavior"
 - [ ] **Step 1: Extend popup test fakes first**
 
 Add `open-capture-button`, `interface-draft-banner`, and `exit-interface-draft` to `ELEMENT_TAGS`. Extend `loadPopup()` with session state, `chrome.storage.session.get/remove`, `chrome.runtime.sendMessage`, and returned `sessionRemovals` and `sentMessages` arrays.
+
+Also extend `tests/popup.test.js` to require `open-capture-button` with the accessible label “打开接口抓取侧边栏” before adding the production control.
 
 - [ ] **Step 2: Write failing integration tests**
 
