@@ -4,7 +4,7 @@
 
 Tune URL parameters without the mess.
 
-ParamEase is a local-first Chrome extension for searching, editing, adding, and removing GET parameters on the current tab.
+ParamEase is a local-first Chrome extension for editing GET parameters and inspecting the current tab's Fetch/XHR requests.
 
 [Website](https://paramease.nemoob.cn) · [GitHub](https://github.com/nemoob/paramease) · [Agent Skill](#agent-skill)
 
@@ -20,11 +20,13 @@ ParamEase is a local-first Chrome extension for searching, editing, adding, and 
 - Highlight modified, added, and disabled rows, then Restore the original URL with undo.
 - Convert Unix timestamps locally and fill recognized time parameters with the current time.
 - Copy the edited URL or apply it to the current tab while preserving its path and fragment.
-- Work entirely in the browser with no account, telemetry, or network requests.
+- Open Request capture in a persistent side panel and search Fetch/XHR metadata from the explicitly selected tab.
+- Inspect decoded Query values and request bodies when Chrome provides them, then copy a URL or sanitized cURL.
+- Work entirely in the browser with no account, telemetry, or data sent by ParamEase.
 
 ## Installation
 
-1. [Download ParamEase v0.3.0](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.3.0.zip) and extract it.
+1. [Download ParamEase v0.4.0](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.0.zip) and extract it.
 2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose the extracted directory containing `manifest.json`.
@@ -44,6 +46,8 @@ The installed Skill downloads or checks out ParamEase, validates the manifest, a
 
 Open an HTTP or HTTPS page, select ParamEase from the Chrome toolbar, then search or edit its GET parameters. Use **Import** to merge or replace parameters from a complete URL or query string. Use **Copy URL** to copy the current result or **Apply and refresh** to navigate the active tab. Unsupported pages such as `chrome://` URLs remain unchanged.
 
+Select **Request capture** to open the side panel. Capture begins only after you explicitly press Start or Refresh and capture. On first use, Chrome asks for optional host access to HTTP and HTTPS sites. ParamEase records only the selected tab's Fetch/XHR request metadata and request bodies when Chrome makes them available; it never reads response bodies. Records are limited to 200 per tab and kept only for the browser session.
+
 ## Themes
 
 Choose Precision, Aurora, or Command from the popup. Precision is the default, and the selected theme is restored the next time ParamEase opens.
@@ -51,11 +55,14 @@ Choose Precision, Aurora, or Command from the popup. Precision is the default, a
 ## Permissions
 
 - `activeTab` grants temporary access to the current tab only after the user opens ParamEase. It does not provide persistent browsing access.
-- `storage` saves only the selected theme. ParamEase does not store visited URLs, parameter names, or parameter values.
+- `storage` saves the selected theme in local storage and bounded capture records in `storage.session`.
+- `sidePanel` keeps the Request capture workspace visible while you use the selected page.
+- `webRequest` observes Fetch/XHR lifecycle metadata without changing page traffic or reading response bodies.
+- Optional HTTP/HTTPS host access is requested only from the first explicit capture action, not during installation.
 
 ## Privacy
 
-ParamEase processes URLs locally. It makes no network requests and includes no analytics, ads, accounts, remote code, or data collection. See [SECURITY.md](SECURITY.md) for reporting security issues.
+ParamEase processes URLs and captured request data locally. It sends no data itself and includes no analytics, ads, accounts, or remote code. Sensitive headers and structured fields are masked before display and clipboard output, but captured business data can still be sensitive and should be handled carefully. A sanitized cURL intentionally omits credentials and is not guaranteed to reproduce an authenticated request. See [SECURITY.md](SECURITY.md) for reporting security issues.
 
 ## Development
 
@@ -81,7 +88,7 @@ Run syntax and automated contract tests with:
 npm run check
 ```
 
-For popup changes, also load `extension/` in Chrome and smoke-test reading, editing, copying, applying, and theme persistence.
+For extension UI changes, also load `extension/` in Chrome and smoke-test parameter editing plus Request capture permission, tab isolation, pause, search, copy, and redaction behavior.
 
 ## Release
 

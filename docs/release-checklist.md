@@ -4,10 +4,18 @@
 - [ ] Run `npm run check`.
 - [ ] Load `extension/` unpacked in Chrome with no extension errors.
 - [ ] Complete the URL parsing, editing, duplicate-key, theme and restricted-page smoke tests.
+- [ ] Verify request capture starts only from an explicit Start or Refresh and capture action.
+- [ ] Verify first-use optional HTTP/HTTPS permission denial and approval, same-origin and cross-origin Fetch/XHR capture, and tab isolation.
+- [ ] Verify pause on side-panel close, session restore on reopen, search, selection, clear, copy URL, sanitized cURL, and interface-draft copy-only mode.
+- [ ] Confirm request bodies appear only when Chrome provides them and response bodies are never read.
+- [ ] Confirm sensitive values are masked before display and clipboard output; review copied business data manually.
 - [ ] Serve `site/` locally and verify desktop, mobile, install and privacy pages.
-- [ ] Confirm the extension requests only `activeTab` and `storage`.
-- [ ] Confirm the extension contains no remote code, analytics or network calls.
+- [ ] Confirm required permissions are exactly `activeTab`, `storage`, `sidePanel`, and `webRequest`.
+- [ ] Confirm HTTP/HTTPS origins remain in `optional_host_permissions` and are not requested during installation.
+- [ ] Confirm capture records use only `storage.session`, retain at most 200 records per tab, and are removed with the tab/browser session.
+- [ ] Confirm the extension contains no remote code or analytics and sends no captured data itself.
 - [ ] Complete the Chrome Web Store listing, privacy fields and assets using `docs/chrome-web-store-listing.zh-CN.md`.
 - [ ] Push `main` and confirm CI succeeds.
 - [ ] Create and push a `v*` tag.
 - [ ] Download the GitHub Release ZIP and confirm `manifest.json` is at its root.
+- [ ] Confirm the v0.4.0 ZIP contains `background.js`, `request-capture.js`, `sidepanel.html`, `sidepanel.css`, and `sidepanel.js`.

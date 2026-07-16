@@ -42,14 +42,21 @@ test("site pages contain the required product, install and privacy content", asy
   assert.match(home, /即时搜索/);
   assert.match(home, /一键应用/);
   assert.match(home, /本地运行/);
+  assert.match(home, /接口抓取/);
+  assert.match(home, /Fetch\/XHR/);
+  assert.match(home, /侧边栏/);
   assert.match(home, /install\.html/);
-  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.3\.0\.zip/);
-  assert.match(install, /直接下载 v0\.3\.0/);
+  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.4\.0\.zip/);
+  assert.match(install, /paramease-v0\.4\.0\.zip/);
+  assert.match(install, /直接下载 v0\.4\.0/);
   assert.match(install, /chrome:\/\/extensions/);
   assert.match(install, /加载已解压的扩展程序/);
   assert.match(privacy, /不收集/);
   assert.match(privacy, /不传输/);
   assert.match(privacy, /主题/);
+  for (const text of ["可选网站访问权限", "当前标签页", "会话", "敏感", "不读取响应正文"]) {
+    assert.match(privacy, new RegExp(text));
+  }
 });
 
 test("site uses local assets and exposes all theme previews", async () => {
