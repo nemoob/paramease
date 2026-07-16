@@ -10,6 +10,16 @@ const CURL_HEADER_ALLOWLIST = new Set(["accept", "content-type"]);
 const MAX_REDACTION_DEPTH = 20;
 const MAX_JSON_STRING_LAYERS = 20;
 
+export function normalizeUrlFilter(value) {
+  return String(value ?? "").trim();
+}
+
+export function matchesUrlFilter(url, urlFilter) {
+  const normalizedFilter = normalizeUrlFilter(urlFilter).toLocaleLowerCase();
+  return normalizedFilter !== ""
+    && String(url ?? "").toLocaleLowerCase().includes(normalizedFilter);
+}
+
 function shellQuote(value) {
   return `'${String(value).replaceAll("'", `'"'"'`)}'`;
 }

@@ -2,7 +2,9 @@ import {
   MAX_CAPTURE_SESSION_BYTES,
   createRequestRecord,
   fitCaptureStatesForSession,
+  matchesUrlFilter,
   mergeRequestEvent,
+  normalizeUrlFilter,
   trimRequestRecords,
 } from "./request-capture.js";
 
@@ -14,8 +16,27 @@ const removedTabs = new Set();
 const tabGenerations = new Map();
 let storageTransition = Promise.resolve();
 const storageKey = (tabId) => `capture:${tabId}`;
-const emptyState = (tabId) => ({ tabId, running: false, startedAt: null, omittedRecords: 0, records: [] });
+const emptyState = (tabId) => ({
+  tabId,
+  running: false,
+  startedAt: null,
+  urlFilter: "",
+  omittedRecords: 0,
+  records: [],
+});
 const REQUEST_FILTER = { urls: ["<all_urls>"], types: ["xmlhttprequest"] };
+
+function normalizeState(state, tabId) {
+  const urlFilter = normalizeUrlFilter(state?.urlFilter);
+  if (!urlFilter) return emptyState(tabId);
+  return {
+    ...state,
+    tabId,
+    urlFilter,
+    omittedRecords: Number(state.omittedRecords) || 0,
+    records: [...(state.records || [])],
+  };
+}
 
 function tabGeneration(tabId) {
   return tabGenerations.get(tabId) ?? 0;
@@ -59,7 +80,7 @@ async function loadState(tabId) {
     if (states.has(tabId)) {
       return states.get(tabId);
     }
-    const state = stored[key] ?? emptyState(tabId);
+    const state = normalizeState(stored[key], tabId);
     states.set(tabId, state);
     return state;
   })();
@@ -83,7 +104,11 @@ function broadcast(state) {
 async function persistState(state) {
   const stored = await chrome.storage.session.get(null);
   let captureStates = Object.fromEntries(Object.entries(stored)
-    .filter(([key]) => key.startsWith("capture:")));
+    .filter(([key]) => key.startsWith("capture:"))
+    .map(([key, storedState]) => [
+      key,
+      normalizeState(storedState, Number(key.slice("capture:".length))),
+    ]));
   captureStates[storageKey(state.tabId)] = state;
   let budget = MAX_CAPTURE_SESSION_BYTES;
 
@@ -117,7 +142,9 @@ function updateState(tabId, updater, fallback = emptyState(tabId)) {
 function mergeEvent(details, eventName) {
   return enqueueTabTransition(details.tabId, () => updateState(details.tabId, (state) => {
     if (removedTabs.has(details.tabId) || state?.running !== true) return null;
+    if (!matchesUrlFilter(details.url, state.urlFilter)) return null;
     const index = state.records.findIndex(({ requestId }) => requestId === details.requestId);
+    if (index === -1 && eventName !== "body") return null;
     const existing = index === -1 ? createRequestRecord(details) : state.records[index];
     const record = mergeRequestEvent(existing, eventName, details);
     const records = [...state.records];
@@ -158,10 +185,20 @@ async function handleMessage(message) {
   }
 
   if (message.type === "capture:start") {
+    const urlFilter = normalizeUrlFilter(message.urlFilter);
+    if (!urlFilter) {
+      return { ok: false, error: "URL filter is required" };
+    }
     const state = await enqueueTabTransition(message.tabId, async () => {
       const reset = removedTabs.delete(message.tabId);
       const current = reset ? emptyState(message.tabId) : await loadState(message.tabId);
-      return updateState(message.tabId, (latest) => ({ ...latest, running: true, startedAt: Date.now() }), current);
+      return updateState(message.tabId, (latest) => ({
+        ...latest,
+        running: true,
+        startedAt: Date.now(),
+        urlFilter,
+        ...(latest.urlFilter === urlFilter ? {} : { omittedRecords: 0, records: [] }),
+      }), current);
     });
     return { ok: true, state };
   }

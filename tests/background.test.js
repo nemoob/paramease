@@ -164,10 +164,126 @@ async function loadBackground(initialSession = {}) {
   };
 }
 
+function startCapture(env, urlFilter = "api.example.com") {
+  return env.sendMessage({ type: "capture:start", tabId: 7, urlFilter });
+}
+
+test("rejects an empty capture URL filter", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+
+  const response = await startCapture(env, "   ");
+
+  assert.equal(response.ok, false);
+  assert.equal(Object.hasOwn(env.session, "capture:7"), false);
+});
+
+test("stores the normalized URL filter", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+
+  const response = await startCapture(env, "  API/Orders  ");
+
+  assert.equal(response.state.urlFilter, "API/Orders");
+  assert.equal(env.session["capture:7"].urlFilter, "API/Orders");
+});
+
+test("captures only matching URLs and does not create records from later events", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await startCapture(env, "API/Orders");
+
+  await env.emitRequest({ requestId: "matching", url: "https://example.com/api/orders/42" });
+  await env.emitRequest({ requestId: "ignored", url: "https://example.com/api/customers/42" });
+  await env.events.completed.emit({
+    requestId: "orphan",
+    tabId: 7,
+    url: "https://example.com/api/orders/99",
+    timeStamp: 10,
+    statusCode: 200,
+  });
+
+  const state = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.deepEqual(state.records.map(({ requestId }) => requestId), ["matching"]);
+});
+
+test("keeps history for the same normalized filter and clears it when the filter changes", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await startCapture(env, "API/Orders");
+  await env.emitRequest({ requestId: "old", url: "https://example.com/api/orders/1" });
+
+  const sameFilter = await startCapture(env, "  API/Orders  ");
+  assert.deepEqual(sameFilter.state.records.map(({ requestId }) => requestId), ["old"]);
+
+  const differentFilter = await startCapture(env, "API/Customers");
+  assert.equal(differentFilter.state.urlFilter, "API/Customers");
+  assert.deepEqual(differentFilter.state.records, []);
+  assert.equal(differentFilter.state.omittedRecords, 0);
+});
+
+test("stops and clears a v0.4.0 state without a URL filter", async (t) => {
+  const env = await loadBackground({
+    "capture:7": {
+      tabId: 7,
+      running: true,
+      startedAt: 100,
+      omittedRecords: 2,
+      records: [{ requestId: "legacy" }],
+    },
+  });
+  t.after(env.restore);
+
+  const state = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+
+  assert.deepEqual(state, {
+    tabId: 7,
+    running: false,
+    startedAt: null,
+    urlFilter: "",
+    omittedRecords: 0,
+    records: [],
+  });
+});
+
+test("normalizes other stored tab states during persistence", async (t) => {
+  const env = await loadBackground({
+    "capture:8": {
+      tabId: 8,
+      running: true,
+      startedAt: 100,
+      omittedRecords: 1,
+      records: [{ requestId: "legacy" }],
+    },
+    "capture:9": {
+      tabId: 9,
+      running: true,
+      startedAt: 200,
+      urlFilter: "  API/Other  ",
+      omittedRecords: 0,
+      records: [],
+    },
+  });
+  t.after(env.restore);
+
+  await startCapture(env);
+
+  assert.deepEqual(env.session["capture:8"], {
+    tabId: 8,
+    running: false,
+    startedAt: null,
+    urlFilter: "",
+    omittedRecords: 0,
+    records: [],
+  });
+  assert.equal(env.session["capture:9"].urlFilter, "API/Other");
+  assert.equal(env.session["capture:9"].running, true);
+});
+
 test("captures only explicitly started tab ids", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   await env.events.before.emit({ requestId: "kept", tabId: 7, type: "xmlhttprequest", method: "GET", url: "https://api.example.com/kept", timeStamp: 1 });
   await env.events.before.emit({ requestId: "ignored", tabId: 8, type: "xmlhttprequest", method: "GET", url: "https://api.example.com/ignored", timeStamp: 2 });
   const response = await env.sendMessage({ type: "capture:get-state", tabId: 7 });
@@ -177,7 +293,7 @@ test("captures only explicitly started tab ids", async (t) => {
 test("merges request body, headers, and completion into one record", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   await env.events.before.emit({
     requestId: "post",
     tabId: 7,
@@ -190,11 +306,13 @@ test("merges request body, headers, and completion into one record", async (t) =
   await env.events.headers.emit({
     requestId: "post",
     tabId: 7,
+    url: "https://api.example.com/items",
     requestHeaders: [{ name: "Accept", value: "application/json" }],
   });
   await env.events.completed.emit({
     requestId: "post",
     tabId: 7,
+    url: "https://api.example.com/items",
     timeStamp: 25,
     statusCode: 201,
     fromCache: false,
@@ -213,7 +331,7 @@ test("merges request body, headers, and completion into one record", async (t) =
 test("keeps only the latest 200 records", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   for (let index = 0; index < 201; index += 1) {
     await env.emitRequest({ requestId: `r${index}`, timeStamp: index });
   }
@@ -227,7 +345,7 @@ test("keeps only the latest 200 records", async (t) => {
 test("recovers from a session quota rejection without diverging UI state", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   const port = env.connectPanel(7);
   env.failNextSessionSet();
 
@@ -255,11 +373,11 @@ test("queued tab updates cannot restore records removed by the session budget", 
   });
   const initialSession = {
     "capture:7": {
-      tabId: 7, running: true, startedAt: 1, omittedRecords: 0,
+      tabId: 7, running: true, startedAt: 1, urlFilter: "api.example.com", omittedRecords: 0,
       records: Array.from({ length: 40 }, (_, index) => makeRecord(`a${index}`, 100 + index)),
     },
     "capture:8": {
-      tabId: 8, running: true, startedAt: 1, omittedRecords: 0,
+      tabId: 8, running: true, startedAt: 1, urlFilter: "api.example.com", omittedRecords: 0,
       records: Array.from({ length: 40 }, (_, index) => makeRecord(`b${index}`, index)),
     },
   };
@@ -288,7 +406,7 @@ test("queued tab updates cannot restore records removed by the session budget", 
 test("a delayed cross-tab load cannot overwrite a budget-trimmed state", async (t) => {
   const largeBody = "x".repeat(64 * 1024);
   const makeState = (tabId, prefix, startedAt) => ({
-    tabId, running: true, startedAt: 1, omittedRecords: 0,
+    tabId, running: true, startedAt: 1, urlFilter: "api.example.com", omittedRecords: 0,
     records: Array.from({ length: 40 }, (_, index) => ({
       requestId: `${prefix}${index}`,
       tabId,
@@ -321,7 +439,7 @@ test("a delayed cross-tab load cannot overwrite a budget-trimmed state", async (
 test("pause retains, clear removes, and tab close deletes state", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   await env.emitRequest({ requestId: "r1", tabId: 7 });
   assert.equal((await env.sendMessage({ type: "capture:pause", tabId: 7 })).state.records.length, 1);
   assert.equal((await env.sendMessage({ type: "capture:clear", tabId: 7 })).state.records.length, 0);
@@ -332,7 +450,7 @@ test("pause retains, clear removes, and tab close deletes state", async (t) => {
 test("panel receives updates and disconnect pauses its subscribed tab", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   const port = env.connectPanel(7);
   await env.emitRequest({ requestId: "r1", tabId: 7 });
   assert.deepEqual(port.messages.at(-1).state.records.map(({ requestId }) => requestId), ["r1"]);
@@ -343,7 +461,7 @@ test("panel receives updates and disconnect pauses its subscribed tab", async (t
 test("disconnect followed by tab removal leaves no saved state", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   const port = env.connectPanel(7);
   await port.onDisconnect.emit();
   await env.events.tabRemoved.emit(7);
@@ -353,7 +471,7 @@ test("disconnect followed by tab removal leaves no saved state", async (t) => {
 test("tab removal followed by disconnect does not recreate state", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   const port = env.connectPanel(7);
   await env.events.tabRemoved.emit(7);
   await port.onDisconnect.emit();
@@ -363,7 +481,7 @@ test("tab removal followed by disconnect does not recreate state", async (t) => 
 test("tab removal wins when disconnect loaded state before its delayed save", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   await env.emitRequest({ requestId: "old" });
   const port = env.connectPanel(7);
   const gate = env.blockNextSessionSet();
@@ -375,7 +493,7 @@ test("tab removal wins when disconnect loaded state before its delayed save", as
   await Promise.all([disconnect, removal]);
 
   assert.equal(Object.hasOwn(env.session, "capture:7"), false);
-  const restarted = await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const restarted = await startCapture(env);
   assert.equal(restarted.state.running, true);
   assert.deepEqual(restarted.state.records, []);
 });
@@ -383,7 +501,7 @@ test("tab removal wins when disconnect loaded state before its delayed save", as
 test("tab removal wins when a request event has a delayed save", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   const gate = env.blockNextSessionSet();
 
   const request = env.emitRequest({ requestId: "late" });
@@ -400,7 +518,7 @@ for (const operation of ["pause", "clear"]) {
   test(`tab removal wins when capture:${operation} has a delayed save`, async (t) => {
     const env = await loadBackground();
     t.after(env.restore);
-    await env.sendMessage({ type: "capture:start", tabId: 7 });
+    await startCapture(env);
     await env.emitRequest({ requestId: "old" });
     const gate = env.blockNextSessionSet();
 
@@ -418,10 +536,10 @@ for (const operation of ["pause", "clear"]) {
 test("an old panel port cannot pause a fresh capture for a reused tab id", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   const oldPort = env.connectPanel(7);
   await env.events.tabRemoved.emit(7);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   await env.emitRequest({ requestId: "fresh" });
 
   await oldPort.onDisconnect.emit();
@@ -432,7 +550,7 @@ test("an old panel port cannot pause a fresh capture for a reused tab id", async
 });
 
 test("a delayed get-state load cannot overwrite a fresh reused-tab capture", async (t) => {
-  const oldState = { tabId: 7, running: true, startedAt: 1, records: [{ requestId: "old" }] };
+  const oldState = { tabId: 7, running: true, startedAt: 1, urlFilter: "api.example.com", records: [{ requestId: "old" }] };
   const env = await loadBackground({ "capture:7": oldState });
   t.after(env.restore);
   const gate = env.blockNextSessionGet();
@@ -440,7 +558,7 @@ test("a delayed get-state load cannot overwrite a fresh reused-tab capture", asy
   const staleRead = env.sendMessage({ type: "capture:get-state", tabId: 7 });
   await gate.started;
   await env.events.tabRemoved.emit(7);
-  const fresh = await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const fresh = await startCapture(env);
   gate.release();
 
   assert.deepEqual((await staleRead).state, fresh.state);
@@ -450,7 +568,7 @@ test("a delayed get-state load cannot overwrite a fresh reused-tab capture", asy
 });
 
 test("a delayed old panel subscription cannot attach to a reused tab", async (t) => {
-  const oldState = { tabId: 7, running: true, startedAt: 1, records: [{ requestId: "old" }] };
+  const oldState = { tabId: 7, running: true, startedAt: 1, urlFilter: "api.example.com", records: [{ requestId: "old" }] };
   const env = await loadBackground({ "capture:7": oldState });
   t.after(env.restore);
   const gate = env.blockNextSessionGet();
@@ -458,7 +576,7 @@ test("a delayed old panel subscription cannot attach to a reused tab", async (t)
   const oldPort = env.connectPanel(7);
   await gate.started;
   await env.events.tabRemoved.emit(7);
-  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await startCapture(env);
   gate.release();
   await new Promise((resolve) => setImmediate(resolve));
   await env.emitRequest({ requestId: "fresh" });
@@ -475,6 +593,8 @@ test("restores a tab state from session storage after worker restart", async (t)
     tabId: 7,
     running: true,
     startedAt: 100,
+    urlFilter: "api.example.com",
+    omittedRecords: 0,
     records: [{ requestId: "saved" }],
   };
   const env = await loadBackground({ "capture:7": savedState });

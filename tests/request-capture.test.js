@@ -8,10 +8,26 @@ import {
   decodeRequestBody,
   matchesRequest,
   mergeRequestEvent,
+  matchesUrlFilter,
+  normalizeUrlFilter,
   sanitizeHeaders,
   fitCaptureStatesForSession,
   trimRequestRecords,
 } from "../extension/request-capture.js";
+
+test("normalizes URL filter whitespace", () => {
+  assert.equal(normalizeUrlFilter("  API/Orders  "), "API/Orders");
+  assert.equal(normalizeUrlFilter(undefined), "");
+});
+
+test("matches URL filters as case-insensitive literal substrings", () => {
+  assert.equal(matchesUrlFilter("https://example.com/API/Orders?name=A.B", "api/orders?NAME=a.b"), true);
+  assert.equal(matchesUrlFilter("https://example.com/API/Orders?name=axb", "api/orders?NAME=a.b"), false);
+});
+
+test("rejects blank URL filters", () => {
+  assert.equal(matchesUrlFilter("https://example.com/api/orders", "   "), false);
+});
 
 test("creates and completes one request record", () => {
   const started = createRequestRecord({
