@@ -20,3 +20,32 @@ test("side panel exposes capture controls and no remote assets", async () => {
   assert.match(css, /@media\s*\(max-width:/);
   assert.doesNotMatch(script, /fetch\(|XMLHttpRequest|WebSocket/);
 });
+
+test("side panel keeps content and notice in stable grid areas", async () => {
+  const css = await readFile("extension/sidepanel.css", "utf8");
+  assert.match(css, /\.panel \{[^}]*grid-template-areas:\s*"header"\s*"nav"\s*"toolbar"\s*"permission"\s*"content"\s*"notice";/s);
+  for (const [selector, area] of [
+    [".panel-header", "header"],
+    [".workspace-nav", "nav"],
+    [".capture-toolbar", "toolbar"],
+    [".permission-state", "permission"],
+    [".capture-content", "content"],
+    [".notice", "notice"],
+  ]) {
+    const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.match(css, new RegExp(`${escapedSelector} \\{[^}]*grid-area:\\s*${area};`, "s"));
+  }
+});
+
+test("side panel CSS avoids remote assets, fixed viewports, and nested scrolling", async () => {
+  const css = await readFile("extension/sidepanel.css", "utf8");
+  assert.doesNotMatch(css, /@import\b/i);
+  assert.doesNotMatch(css, /url\(\s*["']?https?:\/\//i);
+  assert.doesNotMatch(css, /\b100d?vh\b/i);
+  for (const selector of [".request-list", ".request-detail"]) {
+    const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rule = css.match(new RegExp(`${escapedSelector} \\{([^}]*)\\}`));
+    assert.ok(rule, `missing CSS rule: ${selector}`);
+    assert.doesNotMatch(rule[1], /overflow(?:-[xy])?\s*:\s*(?:auto|scroll)\b/i);
+  }
+});
