@@ -6,6 +6,7 @@ import {
 
 const states = new Map();
 const ports = new Map();
+const stateLoads = new Map();
 const tabTransitions = new Map();
 const removedTabs = new Set();
 const tabGenerations = new Map();
@@ -32,11 +33,31 @@ async function loadState(tabId) {
   if (states.has(tabId)) {
     return states.get(tabId);
   }
+  const generation = tabGeneration(tabId);
+  const pending = stateLoads.get(tabId);
+  if (pending?.generation === generation) {
+    return pending.promise;
+  }
+
   const key = storageKey(tabId);
-  const stored = await chrome.storage.session.get(key);
-  const state = stored[key] ?? emptyState(tabId);
-  states.set(tabId, state);
-  return state;
+  const promise = (async () => {
+    const stored = await chrome.storage.session.get(key);
+    if (removedTabs.has(tabId) || tabGeneration(tabId) !== generation) {
+      return states.get(tabId) ?? emptyState(tabId);
+    }
+    const state = stored[key] ?? emptyState(tabId);
+    states.set(tabId, state);
+    return state;
+  })();
+  const load = { generation, promise };
+  stateLoads.set(tabId, load);
+  try {
+    return await promise;
+  } finally {
+    if (stateLoads.get(tabId) === load) {
+      stateLoads.delete(tabId);
+    }
+  }
 }
 
 function broadcast(state) {
@@ -164,17 +185,23 @@ chrome.runtime.onConnect.addListener((port) => {
     }
     subscribedTabId = message.tabId;
     subscribedGeneration = tabGeneration(subscribedTabId);
+    const tabId = subscribedTabId;
+    const generation = subscribedGeneration;
 
     const subscribe = (state) => {
-      if (!disconnected) {
-        addPort(subscribedTabId, port);
+      if (!disconnected
+        && subscribedTabId === tabId
+        && subscribedGeneration === generation
+        && tabGeneration(tabId) === generation
+        && !removedTabs.has(tabId)) {
+        addPort(tabId, port);
         port.postMessage({ type: "capture:state", state });
       }
     };
-    if (states.has(subscribedTabId)) {
-      subscribe(states.get(subscribedTabId));
+    if (states.has(tabId)) {
+      subscribe(states.get(tabId));
     } else {
-      void loadState(subscribedTabId).then(subscribe);
+      void loadState(tabId).then(subscribe);
     }
   });
   port.onDisconnect.addListener(() => {

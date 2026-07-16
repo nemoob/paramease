@@ -34,6 +34,7 @@ async function loadBackground(initialSession = {}) {
   const sessionRemovals = [];
   const sidePanelOpens = [];
   const tabReloads = [];
+  const sessionGetGates = [];
   const sessionSetGates = [];
 
   globalThis.chrome = {
@@ -57,10 +58,15 @@ async function loadBackground(initialSession = {}) {
     storage: {
       session: {
         async get(key) {
-          if (typeof key === "string") {
-            return Object.hasOwn(session, key) ? { [key]: structuredClone(session[key]) } : {};
+          const result = typeof key === "string"
+            ? (Object.hasOwn(session, key) ? { [key]: structuredClone(session[key]) } : {})
+            : structuredClone(session);
+          const gate = sessionGetGates.shift();
+          if (gate) {
+            gate.started.resolve();
+            await gate.release.promise;
           }
-          return structuredClone(session);
+          return result;
         },
         async set(values) {
           sessionWrites.push(structuredClone(values));
@@ -102,6 +108,14 @@ async function loadBackground(initialSession = {}) {
     sidePanelOpens,
     tabReloads,
     restore,
+    blockNextSessionGet() {
+      const gate = { started: createDeferred(), release: createDeferred() };
+      sessionGetGates.push(gate);
+      return {
+        started: gate.started.promise,
+        release: () => gate.release.resolve(),
+      };
+    },
     blockNextSessionSet() {
       const gate = { started: createDeferred(), release: createDeferred() };
       sessionSetGates.push(gate);
@@ -314,6 +328,45 @@ test("an old panel port cannot pause a fresh capture for a reused tab id", async
   const state = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
   assert.equal(state.running, true);
   assert.deepEqual(state.records.map(({ requestId }) => requestId), ["fresh"]);
+});
+
+test("a delayed get-state load cannot overwrite a fresh reused-tab capture", async (t) => {
+  const oldState = { tabId: 7, running: true, startedAt: 1, records: [{ requestId: "old" }] };
+  const env = await loadBackground({ "capture:7": oldState });
+  t.after(env.restore);
+  const gate = env.blockNextSessionGet();
+
+  const staleRead = env.sendMessage({ type: "capture:get-state", tabId: 7 });
+  await gate.started;
+  await env.events.tabRemoved.emit(7);
+  const fresh = await env.sendMessage({ type: "capture:start", tabId: 7 });
+  gate.release();
+
+  assert.deepEqual((await staleRead).state, fresh.state);
+  const finalState = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.equal(finalState.running, true);
+  assert.deepEqual(finalState.records, []);
+});
+
+test("a delayed old panel subscription cannot attach to a reused tab", async (t) => {
+  const oldState = { tabId: 7, running: true, startedAt: 1, records: [{ requestId: "old" }] };
+  const env = await loadBackground({ "capture:7": oldState });
+  t.after(env.restore);
+  const gate = env.blockNextSessionGet();
+
+  const oldPort = env.connectPanel(7);
+  await gate.started;
+  await env.events.tabRemoved.emit(7);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  gate.release();
+  await new Promise((resolve) => setImmediate(resolve));
+  await env.emitRequest({ requestId: "fresh" });
+  await oldPort.onDisconnect.emit();
+
+  assert.deepEqual(oldPort.messages, []);
+  const finalState = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.equal(finalState.running, true);
+  assert.deepEqual(finalState.records.map(({ requestId }) => requestId), ["fresh"]);
 });
 
 test("restores a tab state from session storage after worker restart", async (t) => {
