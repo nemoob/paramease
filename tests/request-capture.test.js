@@ -104,7 +104,7 @@ test("builds shell-safe cURL without protected headers", () => {
     requestBody: { kind: "json", text: "{\"keyword\":\"中剧\"}", truncated: false, unsafeRaw: false },
   };
   const result = buildSanitizedCurl(record);
-  assert.match(result.command, /^curl -X POST/);
+  assert.match(result.command, /^curl -X 'POST'/);
   assert.match(result.command, /Content-Type: application\/json/);
   assert.doesNotMatch(result.command, /Bearer secret|Authorization/);
   assert.equal(result.redacted, true);
@@ -133,6 +133,23 @@ test("cURL keeps only explicitly safe headers case-insensitively", () => {
   assert.doesNotMatch(result.command, /Referer|leaked-secret|Origin|Host|Content-Length|User-Agent|Sec-Fetch/i);
   assert.equal(result.redacted, false);
   assert.equal(result.omittedHeaders, true);
+});
+
+test("cURL shell-quotes an untrusted HTTP method", () => {
+  const record = createRequestRecord({
+    requestId: "method-injection",
+    tabId: 7,
+    method: "PO`$&|'ST",
+    url: "https://api.example.com/items",
+    timeStamp: 1,
+  });
+
+  const result = buildSanitizedCurl(record);
+  assert.equal(
+    result.command,
+    "curl -X 'PO`$&|'\"'\"'ST' 'https://api.example.com/items'",
+  );
+  assert.doesNotMatch(result.command, /-X PO/);
 });
 
 test("searches decoded values and keeps the newest records", () => {

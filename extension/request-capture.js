@@ -160,7 +160,7 @@ export function buildSanitizedCurl(record) {
   const body = record.requestBody;
   const omittedRawBody = Boolean(body?.unsafeRaw);
   const sanitizedUrl = sanitizeRequestUrl(record.url);
-  const parts = ["curl", "-X", record.method, shellQuote(sanitizedUrl.url)];
+  const parts = ["curl", "-X", shellQuote(record.method), shellQuote(sanitizedUrl.url)];
 
   for (const { name, value = "" } of safeHeaders) {
     parts.push("-H", shellQuote(`${name}: ${value}`));
