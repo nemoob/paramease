@@ -265,6 +265,57 @@ test("tab removal wins when disconnect loaded state before its delayed save", as
   assert.deepEqual(restarted.state.records, []);
 });
 
+test("tab removal wins when a request event has a delayed save", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const gate = env.blockNextSessionSet();
+
+  const request = env.emitRequest({ requestId: "late" });
+  await gate.started;
+  const removal = env.events.tabRemoved.emit(7);
+  await Promise.resolve();
+  gate.release();
+  await Promise.all([request, removal]);
+
+  assert.equal(Object.hasOwn(env.session, "capture:7"), false);
+});
+
+for (const operation of ["pause", "clear"]) {
+  test(`tab removal wins when capture:${operation} has a delayed save`, async (t) => {
+    const env = await loadBackground();
+    t.after(env.restore);
+    await env.sendMessage({ type: "capture:start", tabId: 7 });
+    await env.emitRequest({ requestId: "old" });
+    const gate = env.blockNextSessionSet();
+
+    const mutation = env.sendMessage({ type: `capture:${operation}`, tabId: 7 });
+    await gate.started;
+    const removal = env.events.tabRemoved.emit(7);
+    await Promise.resolve();
+    gate.release();
+    await Promise.all([mutation, removal]);
+
+    assert.equal(Object.hasOwn(env.session, "capture:7"), false);
+  });
+}
+
+test("an old panel port cannot pause a fresh capture for a reused tab id", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const oldPort = env.connectPanel(7);
+  await env.events.tabRemoved.emit(7);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await env.emitRequest({ requestId: "fresh" });
+
+  await oldPort.onDisconnect.emit();
+
+  const state = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.equal(state.running, true);
+  assert.deepEqual(state.records.map(({ requestId }) => requestId), ["fresh"]);
+});
+
 test("restores a tab state from session storage after worker restart", async (t) => {
   const savedState = {
     tabId: 7,

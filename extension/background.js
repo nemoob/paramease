@@ -52,22 +52,24 @@ async function saveState(state) {
   return state;
 }
 
-async function mergeEvent(details, eventName) {
-  const state = states.get(details.tabId);
-  if (state?.running !== true) {
-    return;
-  }
+function mergeEvent(details, eventName) {
+  return enqueueTabTransition(details.tabId, async () => {
+    const state = states.get(details.tabId);
+    if (removedTabs.has(details.tabId) || state?.running !== true) {
+      return;
+    }
 
-  const index = state.records.findIndex(({ requestId }) => requestId === details.requestId);
-  const existing = index === -1 ? createRequestRecord(details) : state.records[index];
-  const record = mergeRequestEvent(existing, eventName, details);
-  const records = [...state.records];
-  if (index === -1) {
-    records.push(record);
-  } else {
-    records[index] = record;
-  }
-  await saveState({ ...state, records: trimRequestRecords(records) });
+    const index = state.records.findIndex(({ requestId }) => requestId === details.requestId);
+    const existing = index === -1 ? createRequestRecord(details) : state.records[index];
+    const record = mergeRequestEvent(existing, eventName, details);
+    const records = [...state.records];
+    if (index === -1) {
+      records.push(record);
+    } else {
+      records[index] = record;
+    }
+    await saveState({ ...state, records: trimRequestRecords(records) });
+  });
 }
 
 function handleBeforeRequest(details) {
@@ -104,14 +106,23 @@ async function handleMessage(message) {
     return { ok: true, state };
   }
 
-  const state = await loadState(message.tabId);
   if (message.type === "capture:get-state") {
+    const state = await loadState(message.tabId);
     return { ok: true, state };
   }
-  if (message.type === "capture:pause") {
-    return { ok: true, state: await saveState({ ...state, running: false }) };
-  }
-  return { ok: true, state: await saveState({ ...state, records: [] }) };
+  const state = await enqueueTabTransition(message.tabId, async () => {
+    if (removedTabs.has(message.tabId)) {
+      return emptyState(message.tabId);
+    }
+    const current = await loadState(message.tabId);
+    if (removedTabs.has(message.tabId)) {
+      return emptyState(message.tabId);
+    }
+    return message.type === "capture:pause"
+      ? saveState({ ...current, running: false })
+      : saveState({ ...current, records: [] });
+  });
+  return { ok: true, state };
 }
 
 function addPort(tabId, port) {
