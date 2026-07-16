@@ -55,7 +55,7 @@ Choose Precision, Aurora, or Command from the popup. Precision is the default, a
 ## Permissions
 
 - `activeTab` grants temporary access to the current tab only after the user opens ParamEase. It does not provide persistent browsing access.
-- `storage` saves the selected theme in local storage and bounded capture records in `storage.session`.
+- `storage` saves the selected theme in local storage, plus bounded capture records and one user-selected interface draft URL in `storage.session`.
 - `sidePanel` keeps the Request capture workspace visible while you use the selected page.
 - `webRequest` observes Fetch/XHR lifecycle metadata without changing page traffic or reading response bodies.
 - Optional HTTP/HTTPS host access is requested only from the first explicit capture action, not during installation.
