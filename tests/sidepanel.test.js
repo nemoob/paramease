@@ -9,12 +9,16 @@ test("side panel exposes capture controls and no remote assets", async () => {
     readFile("extension/sidepanel.js", "utf8"),
   ]);
   for (const id of [
-    "open-parameter-tool", "capture-status", "start-capture", "refresh-capture",
+    "open-parameter-tool", "capture-status", "capture-filter", "capture-filter-help",
+    "start-capture", "refresh-capture",
     "pause-capture", "clear-capture", "request-search", "status-filter", "request-count",
     "request-list", "empty-state", "permission-state", "request-detail",
     "request-detail-content", "copy-request-url", "copy-request-curl",
     "edit-request-params", "notice",
   ]) assert.match(html, new RegExp(`id=["']${id}["']`));
+  assert.match(html, /<label for=["']capture-filter["']>URL 关键词<\/label>/);
+  assert.match(html, /id=["']capture-filter["'][^>]*aria-describedby=["']capture-filter-help["']/);
+  assert.match(html, /id=["']capture-filter["'][^>]*aria-invalid=["'](?:true|false)["']/);
   assert.match(html, /aria-live=["']polite["']/);
   assert.match(html, /复制 cURL \(bash\/zsh\)/);
   assert.match(html, /option value=["']3xx["']/);
@@ -27,6 +31,8 @@ test("side panel exposes capture controls and no remote assets", async () => {
 const ELEMENT_TAGS = {
   "open-parameter-tool": "button",
   "capture-status": "output",
+  "capture-filter": "input",
+  "capture-filter-help": "p",
   "start-capture": "button",
   "refresh-capture": "button",
   "pause-capture": "button",
@@ -167,7 +173,7 @@ async function loadSidePanel({
     }
   };
 
-  const emptyCapture = { tabId: tab?.id, running: false, startedAt: null, records: [] };
+  const emptyCapture = { tabId: tab?.id, running: false, startedAt: null, urlFilter: "", records: [] };
   let captureState = emptyCapture;
   Object.defineProperties(globalThis, {
     document: { configurable: true, value: document },
@@ -187,7 +193,9 @@ async function loadSidePanel({
           connect() { return port; },
           async sendMessage(message) {
             sentMessages.push(message);
-            if (message.type === "capture:start") captureState = { ...captureState, running: true };
+            if (message.type === "capture:start") {
+              captureState = { ...captureState, running: true, urlFilter: message.urlFilter };
+            }
             if (message.type === "capture:pause") captureState = { ...captureState, running: false };
             if (message.type === "capture:clear") captureState = { ...captureState, records: [] };
             return { ok: true, state: captureState };
@@ -264,18 +272,41 @@ const older = {
   error: "",
 };
 
-test("start requests optional origins only from its click", async (t) => {
+test("blank filter disables capture and click handlers do not request permission", async (t) => {
+  const env = await loadSidePanel({ permissionGranted: false });
+  t.after(env.restore);
+  assert.equal(env.elements["start-capture"].disabled, true);
+  assert.equal(env.elements["refresh-capture"].disabled, true);
+  assert.equal(env.elements["capture-filter"].attributes.get("aria-invalid"), "true");
+  assert.match(env.elements["empty-state"].textContent, /先填写.*URL 关键词/);
+
+  await env.elements["start-capture"].dispatch("click");
+  await env.elements["refresh-capture"].dispatch("click");
+
+  assert.deepEqual(env.permissionChecks, []);
+  assert.deepEqual(env.permissionRequests, []);
+  assert.deepEqual(env.sentMessages, []);
+  assert.deepEqual(env.tabReloads, []);
+});
+
+test("start requests optional origins only from its click and sends a trimmed filter", async (t) => {
   const env = await loadSidePanel({ permissionGranted: false, requestGranted: true });
   t.after(env.restore);
   assert.deepEqual(env.permissionRequests, []);
+  env.elements["capture-filter"].value = "  /api/order  ";
+  await env.elements["capture-filter"].dispatch("input");
+  assert.equal(env.elements["start-capture"].disabled, false);
+  assert.equal(env.elements["capture-filter"].attributes.get("aria-invalid"), "false");
   await env.elements["start-capture"].dispatch("click");
   assert.deepEqual(env.permissionRequests, [{ origins: ["http://*/*", "https://*/*"] }]);
-  assert.deepEqual(env.sentMessages.at(-1), { type: "capture:start", tabId: 7 });
+  assert.deepEqual(env.sentMessages.at(-1), { type: "capture:start", tabId: 7, urlFilter: "/api/order" });
 });
 
 test("denied permission leaves capture stopped", async (t) => {
   const env = await loadSidePanel({ permissionGranted: false, requestGranted: false });
   t.after(env.restore);
+  env.elements["capture-filter"].value = "/api/order";
+  await env.elements["capture-filter"].dispatch("input");
   await env.elements["start-capture"].dispatch("click");
   assert.equal(env.elements["capture-status"].textContent, "未授权");
   assert.match(env.elements["permission-state"].textContent, /需要访问页面请求/);
@@ -285,12 +316,45 @@ test("denied permission leaves capture stopped", async (t) => {
 test("refresh capture clears, starts, then reloads the active tab", async (t) => {
   const env = await loadSidePanel({ permissionGranted: true });
   t.after(env.restore);
+  env.elements["capture-filter"].value = "  /api/order  ";
+  await env.elements["capture-filter"].dispatch("input");
   await env.elements["refresh-capture"].dispatch("click");
   assert.deepEqual(env.sentMessages.slice(-2), [
     { type: "capture:clear", tabId: 7 },
-    { type: "capture:start", tabId: 7 },
+    { type: "capture:start", tabId: 7, urlFilter: "/api/order" },
   ]);
   assert.deepEqual(env.tabReloads, [7]);
+});
+
+test("running capture restores and locks the background filter", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+
+  await env.emitState({
+    tabId: 7, running: true, startedAt: 1, urlFilter: "API/Orders", records: [],
+  });
+
+  assert.equal(env.elements["capture-filter"].value, "API/Orders");
+  assert.equal(env.elements["capture-filter"].disabled, true);
+  assert.equal(env.elements["capture-filter"].attributes.get("aria-invalid"), "false");
+});
+
+test("changing the filter after pause changes the next start message", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  await env.emitState({
+    tabId: 7, running: false, startedAt: 1, urlFilter: "/api/old", records: [],
+  });
+  assert.equal(env.elements["capture-filter"].value, "/api/old");
+  assert.equal(env.elements["capture-filter"].disabled, false);
+
+  env.elements["capture-filter"].value = "  /api/new  ";
+  await env.elements["capture-filter"].dispatch("input");
+  await env.elements["start-capture"].dispatch("click");
+
+  assert.deepEqual(env.sentMessages.at(-1), {
+    type: "capture:start", tabId: 7, urlFilter: "/api/new",
+  });
 });
 
 test("unsupported pages disable capture without requesting origins", async (t) => {

@@ -6,6 +6,7 @@ export const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
 export function captureElements(root = document) {
   return Object.fromEntries([
     ["openParameterTool", "open-parameter-tool"], ["captureStatus", "capture-status"],
+    ["captureFilter", "capture-filter"], ["captureFilterHelp", "capture-filter-help"],
     ["startCapture", "start-capture"], ["refreshCapture", "refresh-capture"],
     ["pauseCapture", "pause-capture"], ["clearCapture", "clear-capture"],
     ["permissionState", "permission-state"], ["requestSearch", "request-search"],
@@ -24,7 +25,9 @@ const state = {
   supported: false,
   connected: false,
   permissionDenied: false,
-  capture: { tabId: null, running: false, startedAt: null, records: [] },
+  capture: { tabId: null, running: false, startedAt: null, urlFilter: "", records: [] },
+  urlFilterDraft: "",
+  urlFilterTouched: false,
   selectedRequestId: null,
   search: "",
   statusFilter: "all",
@@ -95,7 +98,9 @@ function renderRequestList({ focusRequestId = null } = {}) {
   elements.requestCount.textContent = String(records.length);
   elements.emptyState.hidden = records.length > 0;
   if (records.length === 0) {
-    elements.emptyState.textContent = state.capture.records.length === 0
+    elements.emptyState.textContent = !state.urlFilterDraft.trim()
+      ? "先填写 URL 关键词，再开始抓取。"
+      : state.capture.records.length === 0
       ? "点击“开始抓取”后操作页面。"
       : "没有匹配的接口。";
   }
@@ -157,10 +162,17 @@ function renderRequestDetail() {
 function renderControls() {
   const running = state.capture.running === true;
   const usable = state.supported && state.connected;
+  if (!state.urlFilterTouched || running) {
+    state.urlFilterDraft = state.capture.urlFilter || "";
+    elements.captureFilter.value = state.urlFilterDraft;
+  }
+  const hasFilter = Boolean(state.urlFilterDraft.trim());
   const omitted = state.capture.omittedRecords || 0;
   const hasHistory = state.capture.records.length > 0 || omitted > 0;
-  elements.startCapture.disabled = !usable || running;
-  elements.refreshCapture.disabled = !usable;
+  elements.captureFilter.disabled = running;
+  elements.captureFilter.setAttribute("aria-invalid", String(!hasFilter));
+  elements.startCapture.disabled = !usable || running || !hasFilter;
+  elements.refreshCapture.disabled = !usable || !hasFilter;
   elements.pauseCapture.disabled = !usable || !running;
   elements.clearCapture.disabled = !usable || !hasHistory;
   let label = "未开始";
@@ -188,8 +200,8 @@ async function ensureCapturePermission() {
   return chrome.permissions.request(permission);
 }
 
-async function sendCaptureMessage(type) {
-  const response = await chrome.runtime.sendMessage({ type, tabId: state.tabId });
+async function sendCaptureMessage(type, payload = {}) {
+  const response = await chrome.runtime.sendMessage({ type, tabId: state.tabId, ...payload });
   if (!response?.ok) throw new Error(response?.error || "抓取服务没有响应");
   if (response.state) {
     state.capture = response.state;
@@ -240,15 +252,17 @@ function requireSelectedHttpRequest() {
 }
 
 elements.startCapture.addEventListener("click", () => runAction(async () => {
-  if (!state.supported || !await requestPermissionFromClick()) return;
-  await sendCaptureMessage("capture:start");
+  const urlFilter = state.urlFilterDraft.trim();
+  if (!state.supported || !urlFilter || !await requestPermissionFromClick()) return;
+  await sendCaptureMessage("capture:start", { urlFilter });
   setNotice("已开始抓取当前标签页的 Fetch/XHR 请求。");
 }));
 
 elements.refreshCapture.addEventListener("click", () => runAction(async () => {
-  if (!state.supported || !await requestPermissionFromClick()) return;
+  const urlFilter = state.urlFilterDraft.trim();
+  if (!state.supported || !urlFilter || !await requestPermissionFromClick()) return;
   await sendCaptureMessage("capture:clear");
-  await sendCaptureMessage("capture:start");
+  await sendCaptureMessage("capture:start", { urlFilter });
   await chrome.tabs.reload(state.tabId);
   setNotice("页面已刷新，正在抓取初始化请求。");
 }));
@@ -264,6 +278,12 @@ elements.clearCapture.addEventListener("click", () => runAction(async () => {
   await sendCaptureMessage("capture:clear");
   setNotice("接口记录已清空。");
 }));
+
+elements.captureFilter.addEventListener("input", () => {
+  state.urlFilterDraft = elements.captureFilter.value;
+  state.urlFilterTouched = true;
+  render();
+});
 
 elements.requestSearch.addEventListener("input", () => {
   state.search = elements.requestSearch.value;
@@ -311,7 +331,7 @@ elements.openParameterTool.addEventListener("click", () => runAction(async () =>
 async function initializeSidePanel() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   state.tabId = tab?.id ?? null;
-  state.capture = { tabId: state.tabId, running: false, startedAt: null, records: [] };
+  state.capture = { tabId: state.tabId, running: false, startedAt: null, urlFilter: "", records: [] };
   try {
     state.supported = Boolean(tab?.url && SUPPORTED_PROTOCOLS.has(new URL(tab.url).protocol));
   } catch {

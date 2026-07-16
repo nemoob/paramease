@@ -17,6 +17,9 @@
         <span aria-current="page">接口抓取</span>
       </nav>
       <section class="capture-toolbar" aria-label="抓取控制">
+        <label for="capture-filter">URL 关键词</label>
+        <input id="capture-filter" type="text" aria-describedby="capture-filter-help" aria-invalid="true" placeholder="例如 /api/order">
+        <p id="capture-filter-help">仅抓取 URL 中包含该关键词的请求。</p>
         <button id="start-capture" class="primary" type="button">开始抓取</button>
         <button id="refresh-capture" type="button">刷新并抓取</button>
         <button id="pause-capture" type="button" disabled>暂停</button>
