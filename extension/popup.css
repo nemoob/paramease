@@ -70,6 +70,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .theme-panel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .theme-panel[hidden] { display: none; }
 .theme-panel label { padding: 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+.interface-draft-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 18px; border-bottom: 1px solid var(--border); color: var(--detail-text); background: var(--state-surface); font-size: 12px; }
+.interface-draft-banner[hidden] { display: none; }
+.interface-draft-banner button { flex: none; min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--accent); background: var(--surface); font-size: 11px; font-weight: 700; }
 .timestamp-panel { display: grid; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .timestamp-panel[hidden] { display: none; }
 .converted-grid[hidden] { display: none; }

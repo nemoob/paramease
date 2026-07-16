@@ -22,17 +22,20 @@ const PRODUCT_URL = "https://paramease.nemoob.cn";
 
 const state = {
   tabId: null,
+  pageUrl: "",
   originalUrl: "",
   originalRows: [],
   rows: [],
   dirty: false,
   undo: null,
   theme: "precision",
+  interfaceDraft: false,
 };
 
 let nextRowId = 0;
 
 const elements = {
+  openCaptureButton: document.getElementById("open-capture-button"),
   timestampButton: document.getElementById("timestamp-button"),
   timestampPanel: document.getElementById("timestamp-panel"),
   timestampTimezone: document.getElementById("timestamp-timezone"),
@@ -53,6 +56,8 @@ const elements = {
   shareButton: document.getElementById("share-button"),
   themeButton: document.getElementById("theme-button"),
   themePanel: document.getElementById("theme-panel"),
+  interfaceDraftBanner: document.getElementById("interface-draft-banner"),
+  exitInterfaceDraft: document.getElementById("exit-interface-draft"),
   urlInput: document.getElementById("url-input"),
   searchInput: document.getElementById("search-input"),
   matchCount: document.getElementById("match-count"),
@@ -111,11 +116,13 @@ function closeImportPanel() {
 
 function clearEditorState() {
   state.tabId = null;
+  state.pageUrl = "";
   state.originalUrl = "";
   state.originalRows = [];
   state.rows = [];
   state.dirty = false;
   state.undo = null;
+  state.interfaceDraft = false;
   nextRowId = 0;
   elements.searchInput.value = "";
   elements.importInput.value = "";
@@ -126,6 +133,8 @@ function clearEditorState() {
   elements.newValue.value = "";
   elements.addError.textContent = "";
   elements.undoBanner.hidden = true;
+  elements.interfaceDraftBanner.hidden = true;
+  elements.openCaptureButton.disabled = true;
   elements.restoreButton.disabled = true;
   elements.copyButton.disabled = true;
   elements.applyButton.disabled = true;
@@ -137,7 +146,7 @@ function clearEditorState() {
 
 function markDirty() {
   state.dirty = hasLoadedTab() && countRowChanges(state.originalRows, state.rows) > 0;
-  elements.applyButton.disabled = !state.dirty;
+  elements.applyButton.disabled = state.interfaceDraft || !state.dirty;
   elements.restoreButton.disabled = !state.dirty;
   renderSummary();
   renderUrlPreview();
@@ -431,24 +440,20 @@ async function saveTheme(theme) {
   }
 }
 
-async function loadCurrentTab() {
-  setStatus("");
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab || typeof tab.id !== "number" || !tab.url) throw new Error("无法读取当前标签页");
-  const url = new URL(tab.url);
-  if (!SUPPORTED_PROTOCOLS.has(url.protocol)) throw new Error("当前页面不支持 URL 参数编辑");
-  state.tabId = tab.id;
-  state.originalUrl = tab.url;
-  state.originalRows = parseUrl(tab.url);
+function loadEditorUrl(url, interfaceDraft = false) {
+  state.originalUrl = url;
+  state.originalRows = parseUrl(url);
   state.rows = state.originalRows.map((row) => ({ ...row, enabled: true }));
   nextRowId = state.rows.length;
   state.dirty = false;
   state.undo = null;
+  state.interfaceDraft = interfaceDraft;
   elements.importInput.value = "";
   elements.importError.textContent = "";
   elements.importInput.setAttribute("aria-invalid", "false");
   closeImportPanel();
   elements.undoBanner.hidden = true;
+  elements.interfaceDraftBanner.hidden = !interfaceDraft;
   elements.copyButton.disabled = false;
   elements.applyButton.disabled = true;
   elements.restoreButton.disabled = true;
@@ -456,6 +461,53 @@ async function loadCurrentTab() {
   renderRows();
   renderSummary();
   renderUrlPreview();
+}
+
+async function loadCurrentTab() {
+  setStatus("");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || typeof tab.id !== "number" || !tab.url) throw new Error("无法读取当前标签页");
+  const url = new URL(tab.url);
+  if (!SUPPORTED_PROTOCOLS.has(url.protocol)) throw new Error("当前页面不支持 URL 参数编辑");
+  state.tabId = tab.id;
+  state.pageUrl = tab.url;
+  elements.openCaptureButton.disabled = false;
+  loadEditorUrl(tab.url);
+
+  try {
+    const { interfaceDraft } = await chrome.storage.session.get("interfaceDraft");
+    if (interfaceDraft?.tabId !== tab.id || typeof interfaceDraft.url !== "string") return;
+    const draftUrl = new URL(interfaceDraft.url);
+    if (!SUPPORTED_PROTOCOLS.has(draftUrl.protocol)) return;
+    loadEditorUrl(interfaceDraft.url, true);
+  } catch {
+    setStatus("接口草稿读取失败，已打开当前页面参数", "error");
+  }
+}
+
+async function openCapturePanel() {
+  if (typeof state.tabId !== "number") return;
+  elements.openCaptureButton.disabled = true;
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "capture:open-panel", tabId: state.tabId });
+    if (!response?.ok) throw new Error("panel unavailable");
+    window.close();
+  } catch {
+    elements.openCaptureButton.disabled = false;
+    setStatus("接口抓取侧边栏打开失败，请重试", "error");
+  }
+}
+
+async function exitInterfaceDraft() {
+  if (!state.interfaceDraft) return;
+  try {
+    await chrome.storage.session.remove("interfaceDraft");
+  } catch {
+    setStatus("接口草稿退出失败，请重试", "error");
+    return;
+  }
+  loadEditorUrl(state.pageUrl);
+  setStatus("已退出接口草稿");
 }
 
 async function copyUrl() {
@@ -537,7 +589,7 @@ function convertTimestamp() {
 }
 
 async function applyUrl() {
-  if (!hasLoadedTab() || !state.dirty) return;
+  if (state.interfaceDraft || !hasLoadedTab() || !state.dirty) return;
   try {
     await chrome.tabs.update(state.tabId, { url: currentUrl() });
     window.close();
@@ -547,6 +599,8 @@ async function applyUrl() {
 }
 
 function bindEvents() {
+  elements.openCaptureButton.addEventListener("click", openCapturePanel);
+  elements.exitInterfaceDraft.addEventListener("click", exitInterfaceDraft);
   elements.timestampButton.addEventListener("click", toggleTimestampPanel);
   elements.copyTimestampSeconds.addEventListener("click", () => copyTimestampField(elements.timestampSeconds));
   elements.copyTimestampMilliseconds.addEventListener("click", () => copyTimestampField(elements.timestampMilliseconds));

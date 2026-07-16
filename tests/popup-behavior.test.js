@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const ELEMENT_TAGS = {
+  "open-capture-button": "button",
   "share-button": "button",
   "timestamp-button": "button",
   "theme-button": "button",
@@ -22,6 +23,8 @@ const ELEMENT_TAGS = {
   "converted-milliseconds": "input",
   "copy-converted-milliseconds": "button",
   "theme-panel": "section",
+  "interface-draft-banner": "aside",
+  "exit-interface-draft": "button",
   "url-input": "input",
   "search-input": "input",
   "match-count": "output",
@@ -125,6 +128,7 @@ class FakeDocument {
       Object.entries(ELEMENT_TAGS).map(([id, tagName]) => [id, new FakeElement(this, tagName, id)]),
     );
     this.elements["theme-panel"].hidden = true;
+    this.elements["interface-draft-banner"].hidden = true;
     this.elements["timestamp-panel"].hidden = true;
     this.elements["converted-grid"].hidden = true;
     this.elements["import-panel"].hidden = true;
@@ -158,10 +162,21 @@ class FakeDocument {
 
 let moduleSequence = 0;
 
-async function loadPopup({ tabs, storageError = null, clipboardError = null, share = null }) {
+async function loadPopup({
+  tabs,
+  storageError = null,
+  clipboardError = null,
+  share = null,
+  interfaceDraft = null,
+  sendMessageResponse = { ok: true },
+  sendMessageError = null,
+}) {
   const document = new FakeDocument();
   const updates = [];
   const clipboardWrites = [];
+  const sessionRemovals = [];
+  const sentMessages = [];
+  const windowCloses = [];
   let queryIndex = 0;
   const globals = ["document", "window", "chrome", "navigator", "setInterval", "clearInterval"];
   const descriptors = new Map(
@@ -194,7 +209,7 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
     document: { configurable: true, value: document },
     window: {
       configurable: true,
-      value: { close() {}, confirm: () => true },
+      value: { close: () => windowCloses.push(true), confirm: () => true },
     },
     chrome: {
       configurable: true,
@@ -206,6 +221,22 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
               return {};
             },
             async set() {},
+          },
+          session: {
+            async get(key) {
+              return key === "interfaceDraft" && interfaceDraft ? { interfaceDraft } : {};
+            },
+            async remove(key) {
+              sessionRemovals.push(key);
+              if (key === "interfaceDraft") interfaceDraft = null;
+            },
+          },
+        },
+        runtime: {
+          async sendMessage(message) {
+            sentMessages.push(message);
+            if (sendMessageError) throw sendMessageError;
+            return sendMessageResponse;
           },
         },
         tabs: {
@@ -238,8 +269,96 @@ async function loadPopup({ tabs, storageError = null, clipboardError = null, sha
     throw error;
   }
 
-  return { clearedIntervals, clipboardWrites, document, elements: document.elements, restore, updates };
+  return {
+    clearedIntervals,
+    clipboardWrites,
+    document,
+    elements: document.elements,
+    restore,
+    sentMessages,
+    sessionRemovals,
+    updates,
+    windowCloses,
+  };
 }
+
+test("capture entry opens the side panel for the current tab", async (t) => {
+  const environment = await loadPopup({ tabs: [{ id: 7, url: "https://example.com/?a=1" }] });
+  t.after(environment.restore);
+
+  await environment.elements["open-capture-button"].dispatch("click");
+
+  assert.deepEqual(environment.sentMessages.at(-1), { type: "capture:open-panel", tabId: 7 });
+  assert.equal(environment.windowCloses.length, 1);
+});
+
+test("capture entry remains open and explains background failures", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+    sendMessageResponse: { ok: false },
+  });
+  t.after(environment.restore);
+
+  await environment.elements["open-capture-button"].dispatch("click");
+
+  assert.deepEqual(environment.windowCloses, []);
+  assert.match(environment.elements.status.textContent, /接口抓取侧边栏打开失败/);
+  assert.equal(environment.elements.status.dataset.kind, "error");
+});
+
+test("interface draft is copy-only and cannot navigate through editor actions", async (t) => {
+  const draftUrl = "https://api.example.com/search?q=%E4%B8%AD%E5%89%A7&page=1";
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://product.example.com/page" }],
+    interfaceDraft: { tabId: 7, url: draftUrl },
+  });
+  t.after(environment.restore);
+
+  const { elements } = environment;
+  assert.equal(elements["url-input"].value, draftUrl);
+  assert.equal(elements["apply-button"].disabled, true);
+  assert.equal(elements["interface-draft-banner"].hidden, false);
+  assert.equal(elements["exit-interface-draft"].hidden, false);
+
+  const valueInput = elements["params-list"].children[0].children[2].children[0];
+  valueInput.value = "新中剧";
+  await valueInput.dispatch("input");
+  assert.equal(elements["apply-button"].disabled, true);
+  await elements["copy-button"].dispatch("click");
+  assert.equal(environment.clipboardWrites.at(-1), "https://api.example.com/search?q=%E6%96%B0%E4%B8%AD%E5%89%A7&page=1");
+
+  await elements["restore-button"].dispatch("click");
+  await elements["apply-button"].dispatch("click");
+  assert.deepEqual(environment.updates, []);
+});
+
+test("interface draft only loads for its source tab", async (t) => {
+  const pageUrl = "https://product.example.com/page?a=1";
+  const environment = await loadPopup({
+    tabs: [{ id: 8, url: pageUrl }],
+    interfaceDraft: { tabId: 7, url: "https://api.example.com/search?q=1" },
+  });
+  t.after(environment.restore);
+
+  assert.equal(environment.elements["url-input"].value, pageUrl);
+  assert.equal(environment.elements["interface-draft-banner"].hidden, true);
+});
+
+test("exiting draft clears session state and restores the active page editor", async (t) => {
+  const pageUrl = "https://product.example.com/page?a=1";
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: pageUrl }],
+    interfaceDraft: { tabId: 7, url: "https://api.example.com/search?q=1" },
+  });
+  t.after(environment.restore);
+
+  await environment.elements["exit-interface-draft"].dispatch("click");
+
+  assert.equal(environment.elements["url-input"].value, pageUrl);
+  assert.equal(environment.elements["interface-draft-banner"].hidden, true);
+  assert.equal(environment.elements["apply-button"].disabled, true);
+  assert.equal(environment.sessionRemovals.includes("interfaceDraft"), true);
+});
 
 test("share button directly copies the ParamEase product homepage", async (t) => {
   const shared = [];

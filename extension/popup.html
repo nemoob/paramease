@@ -14,6 +14,12 @@
           <h1 id="app-title">ParamEase</h1>
         </div>
         <div class="topbar-actions">
+          <button id="open-capture-button" class="icon-button" type="button" aria-label="打开接口抓取侧边栏">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M4 12h10M4 17h7"></path>
+              <circle cx="18" cy="12" r="2"></circle>
+            </svg>
+          </button>
           <button id="timestamp-button" class="icon-button" type="button" aria-label="打开时间戳工具" aria-controls="timestamp-panel" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="8"></circle>
@@ -72,6 +78,11 @@
         <label><input type="radio" name="theme" value="aurora"> Aurora</label>
         <label><input type="radio" name="theme" value="command"> Command</label>
       </section>
+
+      <aside id="interface-draft-banner" class="interface-draft-banner" hidden>
+        <span>正在编辑接口草稿，仅支持复制，不会跳转当前页面。</span>
+        <button id="exit-interface-draft" type="button">退出接口草稿</button>
+      </aside>
 
       <section class="content">
         <label class="visually-hidden" for="url-input">编辑后的完整 URL</label>

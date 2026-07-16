@@ -5,11 +5,14 @@ import { readFile } from "node:fs/promises";
 test("popup exposes every required control and no remote assets", async () => {
   const html = await readFile("extension/popup.html", "utf8");
   for (const id of [
+    "open-capture-button",
     "share-button",
     "timestamp-button",
     "timestamp-panel",
     "theme-button",
     "theme-panel",
+    "interface-draft-banner",
+    "exit-interface-draft",
     "url-input",
     "search-input",
     "match-count",
@@ -34,6 +37,7 @@ test("popup exposes every required control and no remote assets", async () => {
     assert.match(html, new RegExp(`id=["']${id}["']`));
   }
   assert.match(html, /<script type="module" src="popup\.js"><\/script>/);
+  assert.match(html, /id="open-capture-button"[^>]*aria-label="打开接口抓取侧边栏"/);
   assert.doesNotMatch(html, /id=["']reload-button["']/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script[^>]*>\s*[^<]/);
