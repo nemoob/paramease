@@ -216,7 +216,7 @@ Request inspection can expose account and business data. ParamEase therefore app
 
 - Header names matching `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `token`, `secret`, or `api-key` are replaced with `[已隐藏]`.
 - Structured JSON and form fields whose keys match `password`, `passwd`, `authorization`, `cookie`, `token`, `secret`, `session`, or `apiKey` are replaced with `[已隐藏]` recursively.
-- Raw bodies that cannot be parsed are truncated and labeled as unsanitized text; the cURL action excludes that raw body unless the user explicitly confirms copying it.
+- Raw bodies that cannot be parsed are truncated and labeled as unsanitized text; sanitized cURL always excludes that raw body and reports the omission.
 - Sanitized cURL never contains cookies or authorization credentials.
 - Clipboard actions always show a success notice stating whether sensitive fields were removed.
 
