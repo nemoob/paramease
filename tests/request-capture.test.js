@@ -158,6 +158,27 @@ test("limits raw request bytes before decoding or parsing", () => {
   assert.ok(new TextEncoder().encode(body.text).byteLength <= MAX_BODY_BYTES);
 });
 
+test("stops oversized form data before building a full preview", () => {
+  const body = decodeRequestBody({
+    formData: {
+      visible: ["x".repeat(MAX_BODY_BYTES + 1)],
+      token: ["must-not-be-read"],
+    },
+  });
+  assert.deepEqual(body, {
+    kind: "form",
+    text: "[请求体过大，内容已省略]",
+    truncated: true,
+    unsafeRaw: true,
+  });
+  const record = {
+    ...createRequestRecord({ requestId: "large-form", tabId: 7, method: "POST", url: "https://api.example.com", timeStamp: 1 }),
+    requestBody: body,
+  };
+  assert.equal(buildSanitizedCurl(record).omittedRawBody, true);
+  assert.doesNotMatch(buildSanitizedCurl(record).command, /must-not-be-read/);
+});
+
 test("omits truncated JSON instead of storing a partially redacted body", () => {
   const secret = "must-not-survive-truncation";
   const bytes = new TextEncoder().encode(JSON.stringify({

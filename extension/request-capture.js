@@ -5,6 +5,7 @@ export const MAX_CAPTURE_SESSION_BYTES = 4 * 1024 * 1024;
 
 const SENSITIVE_NAME = /(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|token|secret|session|api[-_]?key|access[-_]?key|credential|signature|jwt|auth|client[-_]?secret|(?:^|[-_])code$|(?:^|[-_])state$)/i;
 const REDACTED_VALUE = "[已隐藏]";
+const OMITTED_BODY = "[请求体过大，内容已省略]";
 const CURL_HEADER_ALLOWLIST = new Set(["accept", "content-type"]);
 const MAX_REDACTION_DEPTH = 20;
 const MAX_JSON_STRING_LAYERS = 20;
@@ -92,6 +93,44 @@ function joinRawBytes(raw) {
   return { bytes: joined, truncated };
 }
 
+function omittedBody(kind) {
+  return { kind, text: OMITTED_BODY, truncated: true, unsafeRaw: true };
+}
+
+function decodeFormData(formData) {
+  const safeForm = Object.create(null);
+  let previewBytes = 2;
+
+  for (const name in formData) {
+    if (!Object.hasOwn(formData, name)) continue;
+    const originalValues = formData[name];
+    if (name.length > MAX_BODY_BYTES) return omittedBody("form");
+    let safeValues = REDACTED_VALUE;
+    if (!SENSITIVE_NAME.test(name)) {
+      safeValues = [];
+      const values = Array.isArray(originalValues) ? originalValues : [originalValues];
+      let valuesBytes = 2;
+      for (const value of values) {
+        if (typeof value === "string" && value.length > MAX_BODY_BYTES) return omittedBody("form");
+        const safeValue = redactValues(value);
+        valuesBytes += serializedBytes(safeValue) + 1;
+        if (valuesBytes > MAX_BODY_BYTES) return omittedBody("form");
+        safeValues.push(safeValue);
+      }
+    }
+
+    const fieldBytes = serializedBytes({ [name]: safeValues });
+    previewBytes += fieldBytes + 1;
+    if (previewBytes > MAX_BODY_BYTES) return omittedBody("form");
+    safeForm[name] = safeValues;
+  }
+
+  const limited = limitUtf8(JSON.stringify(safeForm, null, 2));
+  return limited.truncated
+    ? omittedBody("form")
+    : { kind: "form", ...limited, unsafeRaw: false };
+}
+
 function sanitizeRequestUrl(value) {
   const parsed = new URL(value);
   let redacted = Boolean(parsed.username || parsed.password);
@@ -170,8 +209,7 @@ export function sanitizeHeaders(headers) {
 
 export function decodeRequestBody(requestBody) {
   if (requestBody?.formData) {
-    const limited = limitUtf8(JSON.stringify(redactValues(requestBody.formData), null, 2));
-    return { kind: "form", ...limited, unsafeRaw: false };
+    return decodeFormData(requestBody.formData);
   }
 
   const raw = requestBody?.raw && joinRawBytes(requestBody.raw);
@@ -180,7 +218,7 @@ export function decodeRequestBody(requestBody) {
   }
 
   if (raw.truncated) {
-    return { kind: "raw", text: "[请求体过大，内容已省略]", truncated: true, unsafeRaw: true };
+    return omittedBody("raw");
   }
   const decoded = new TextDecoder().decode(raw.bytes);
   try {
