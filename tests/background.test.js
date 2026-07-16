@@ -12,6 +12,12 @@ function createEvent() {
   };
 }
 
+function createDeferred() {
+  let resolve;
+  const promise = new Promise((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
 async function loadBackground(initialSession = {}) {
   const previousChrome = globalThis.chrome;
   const events = {
@@ -28,6 +34,7 @@ async function loadBackground(initialSession = {}) {
   const sessionRemovals = [];
   const sidePanelOpens = [];
   const tabReloads = [];
+  const sessionSetGates = [];
 
   globalThis.chrome = {
     runtime: {
@@ -57,6 +64,11 @@ async function loadBackground(initialSession = {}) {
         },
         async set(values) {
           sessionWrites.push(structuredClone(values));
+          const gate = sessionSetGates.shift();
+          if (gate) {
+            gate.started.resolve();
+            await gate.release.promise;
+          }
           Object.assign(session, structuredClone(values));
         },
         async remove(key) {
@@ -90,6 +102,14 @@ async function loadBackground(initialSession = {}) {
     sidePanelOpens,
     tabReloads,
     restore,
+    blockNextSessionSet() {
+      const gate = { started: createDeferred(), release: createDeferred() };
+      sessionSetGates.push(gate);
+      return {
+        started: gate.started.promise,
+        release: () => gate.release.resolve(),
+      };
+    },
     async sendMessage(message) {
       const responses = await events.message.emit(message, {});
       return responses.find((response) => response !== undefined);
@@ -203,6 +223,46 @@ test("panel receives updates and disconnect pauses its subscribed tab", async (t
   assert.deepEqual(port.messages.at(-1).state.records.map(({ requestId }) => requestId), ["r1"]);
   await port.onDisconnect.emit();
   assert.equal((await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state.running, false);
+});
+
+test("disconnect followed by tab removal leaves no saved state", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const port = env.connectPanel(7);
+  await port.onDisconnect.emit();
+  await env.events.tabRemoved.emit(7);
+  assert.equal(Object.hasOwn(env.session, "capture:7"), false);
+});
+
+test("tab removal followed by disconnect does not recreate state", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const port = env.connectPanel(7);
+  await env.events.tabRemoved.emit(7);
+  await port.onDisconnect.emit();
+  assert.equal(Object.hasOwn(env.session, "capture:7"), false);
+});
+
+test("tab removal wins when disconnect loaded state before its delayed save", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await env.emitRequest({ requestId: "old" });
+  const port = env.connectPanel(7);
+  const gate = env.blockNextSessionSet();
+
+  const disconnect = port.onDisconnect.emit();
+  await gate.started;
+  const removal = env.events.tabRemoved.emit(7);
+  gate.release();
+  await Promise.all([disconnect, removal]);
+
+  assert.equal(Object.hasOwn(env.session, "capture:7"), false);
+  const restarted = await env.sendMessage({ type: "capture:start", tabId: 7 });
+  assert.equal(restarted.state.running, true);
+  assert.deepEqual(restarted.state.records, []);
 });
 
 test("restores a tab state from session storage after worker restart", async (t) => {

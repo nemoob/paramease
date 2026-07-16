@@ -6,9 +6,27 @@ import {
 
 const states = new Map();
 const ports = new Map();
+const tabTransitions = new Map();
+const removedTabs = new Set();
+const tabGenerations = new Map();
 const storageKey = (tabId) => `capture:${tabId}`;
 const emptyState = (tabId) => ({ tabId, running: false, startedAt: null, records: [] });
 const REQUEST_FILTER = { urls: ["<all_urls>"], types: ["xmlhttprequest"] };
+
+function tabGeneration(tabId) {
+  return tabGenerations.get(tabId) ?? 0;
+}
+
+function enqueueTabTransition(tabId, transition) {
+  const previous = tabTransitions.get(tabId) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(transition);
+  tabTransitions.set(tabId, next);
+  return next.finally(() => {
+    if (tabTransitions.get(tabId) === next) {
+      tabTransitions.delete(tabId);
+    }
+  });
+}
 
 async function loadState(tabId) {
   if (states.has(tabId)) {
@@ -77,12 +95,18 @@ async function handleMessage(message) {
     return undefined;
   }
 
+  if (message.type === "capture:start") {
+    const state = await enqueueTabTransition(message.tabId, async () => {
+      const reset = removedTabs.delete(message.tabId);
+      const current = reset ? emptyState(message.tabId) : await loadState(message.tabId);
+      return saveState({ ...current, running: true, startedAt: Date.now() });
+    });
+    return { ok: true, state };
+  }
+
   const state = await loadState(message.tabId);
   if (message.type === "capture:get-state") {
     return { ok: true, state };
-  }
-  if (message.type === "capture:start") {
-    return { ok: true, state: await saveState({ ...state, running: true, startedAt: Date.now() }) };
   }
   if (message.type === "capture:pause") {
     return { ok: true, state: await saveState({ ...state, running: false }) };
@@ -118,6 +142,7 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 
   let subscribedTabId = null;
+  let subscribedGeneration = null;
   let disconnected = false;
   port.onMessage.addListener((message) => {
     if (message?.type !== "capture:subscribe") {
@@ -127,6 +152,7 @@ chrome.runtime.onConnect.addListener((port) => {
       removePort(subscribedTabId, port);
     }
     subscribedTabId = message.tabId;
+    subscribedGeneration = tabGeneration(subscribedTabId);
 
     const subscribe = (state) => {
       if (!disconnected) {
@@ -140,21 +166,35 @@ chrome.runtime.onConnect.addListener((port) => {
       void loadState(subscribedTabId).then(subscribe);
     }
   });
-  port.onDisconnect.addListener(async () => {
+  port.onDisconnect.addListener(() => {
     disconnected = true;
     if (subscribedTabId === null) {
       return;
     }
-    removePort(subscribedTabId, port);
-    const state = await loadState(subscribedTabId);
-    await saveState({ ...state, running: false });
+    const tabId = subscribedTabId;
+    const generation = subscribedGeneration;
+    removePort(tabId, port);
+    return enqueueTabTransition(tabId, async () => {
+      if (removedTabs.has(tabId) || tabGeneration(tabId) !== generation) {
+        return;
+      }
+      const state = await loadState(tabId);
+      if (removedTabs.has(tabId) || tabGeneration(tabId) !== generation) {
+        return;
+      }
+      await saveState({ ...state, running: false });
+    });
   });
 });
 
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  states.delete(tabId);
-  ports.delete(tabId);
-  await chrome.storage.session.remove(storageKey(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  removedTabs.add(tabId);
+  tabGenerations.set(tabId, tabGeneration(tabId) + 1);
+  return enqueueTabTransition(tabId, async () => {
+    states.delete(tabId);
+    ports.delete(tabId);
+    await chrome.storage.session.remove(storageKey(tabId));
+  });
 });
 
 chrome.webRequest.onBeforeRequest.addListener(handleBeforeRequest, REQUEST_FILTER, ["requestBody"]);
