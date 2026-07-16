@@ -1,9 +1,18 @@
 {
   "manifest_version": 3,
   "name": "ParamEase",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "搜索、批量导入、编辑、添加和删除当前标签页的 URL 查询参数，所有处理均在浏览器本地完成。",
-  "permissions": ["activeTab", "storage"],
+  "minimum_chrome_version": "127",
+  "permissions": ["activeTab", "storage", "sidePanel", "webRequest"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
   "action": {
     "default_title": "Open ParamEase",
     "default_popup": "popup.html",

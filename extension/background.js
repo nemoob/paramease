@@ -1,0 +1,163 @@
+import {
+  createRequestRecord,
+  mergeRequestEvent,
+  trimRequestRecords,
+} from "./request-capture.js";
+
+const states = new Map();
+const ports = new Map();
+const storageKey = (tabId) => `capture:${tabId}`;
+const emptyState = (tabId) => ({ tabId, running: false, startedAt: null, records: [] });
+const REQUEST_FILTER = { urls: ["<all_urls>"], types: ["xmlhttprequest"] };
+
+async function loadState(tabId) {
+  if (states.has(tabId)) {
+    return states.get(tabId);
+  }
+  const key = storageKey(tabId);
+  const stored = await chrome.storage.session.get(key);
+  const state = stored[key] ?? emptyState(tabId);
+  states.set(tabId, state);
+  return state;
+}
+
+function broadcast(state) {
+  for (const port of ports.get(state.tabId) ?? []) {
+    port.postMessage({ type: "capture:state", state });
+  }
+}
+
+async function saveState(state) {
+  states.set(state.tabId, state);
+  await chrome.storage.session.set({ [storageKey(state.tabId)]: state });
+  broadcast(state);
+  return state;
+}
+
+async function mergeEvent(details, eventName) {
+  const state = states.get(details.tabId);
+  if (state?.running !== true) {
+    return;
+  }
+
+  const index = state.records.findIndex(({ requestId }) => requestId === details.requestId);
+  const existing = index === -1 ? createRequestRecord(details) : state.records[index];
+  const record = mergeRequestEvent(existing, eventName, details);
+  const records = [...state.records];
+  if (index === -1) {
+    records.push(record);
+  } else {
+    records[index] = record;
+  }
+  await saveState({ ...state, records: trimRequestRecords(records) });
+}
+
+function handleBeforeRequest(details) {
+  return mergeEvent(details, "body");
+}
+
+function handleBeforeSendHeaders(details) {
+  return mergeEvent(details, "headers");
+}
+
+function handleCompleted(details) {
+  return mergeEvent(details, "completed");
+}
+
+function handleError(details) {
+  return mergeEvent(details, "error");
+}
+
+async function handleMessage(message) {
+  if (message?.type === "capture:open-panel") {
+    await chrome.sidePanel.open({ tabId: message.tabId });
+    return { ok: true };
+  }
+  if (!["capture:get-state", "capture:start", "capture:pause", "capture:clear"].includes(message?.type)) {
+    return undefined;
+  }
+
+  const state = await loadState(message.tabId);
+  if (message.type === "capture:get-state") {
+    return { ok: true, state };
+  }
+  if (message.type === "capture:start") {
+    return { ok: true, state: await saveState({ ...state, running: true, startedAt: Date.now() }) };
+  }
+  if (message.type === "capture:pause") {
+    return { ok: true, state: await saveState({ ...state, running: false }) };
+  }
+  return { ok: true, state: await saveState({ ...state, records: [] }) };
+}
+
+function addPort(tabId, port) {
+  const tabPorts = ports.get(tabId) ?? new Set();
+  tabPorts.add(port);
+  ports.set(tabId, tabPorts);
+}
+
+function removePort(tabId, port) {
+  const tabPorts = ports.get(tabId);
+  tabPorts?.delete(port);
+  if (tabPorts?.size === 0) {
+    ports.delete(tabId);
+  }
+}
+
+chrome.runtime.onMessage.addListener(async (message) => {
+  try {
+    return await handleMessage(message);
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "capture-panel") {
+    return;
+  }
+
+  let subscribedTabId = null;
+  let disconnected = false;
+  port.onMessage.addListener((message) => {
+    if (message?.type !== "capture:subscribe") {
+      return;
+    }
+    if (subscribedTabId !== null) {
+      removePort(subscribedTabId, port);
+    }
+    subscribedTabId = message.tabId;
+
+    const subscribe = (state) => {
+      if (!disconnected) {
+        addPort(subscribedTabId, port);
+        port.postMessage({ type: "capture:state", state });
+      }
+    };
+    if (states.has(subscribedTabId)) {
+      subscribe(states.get(subscribedTabId));
+    } else {
+      void loadState(subscribedTabId).then(subscribe);
+    }
+  });
+  port.onDisconnect.addListener(async () => {
+    disconnected = true;
+    if (subscribedTabId === null) {
+      return;
+    }
+    removePort(subscribedTabId, port);
+    const state = await loadState(subscribedTabId);
+    await saveState({ ...state, running: false });
+  });
+});
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  states.delete(tabId);
+  ports.delete(tabId);
+  await chrome.storage.session.remove(storageKey(tabId));
+});
+
+chrome.webRequest.onBeforeRequest.addListener(handleBeforeRequest, REQUEST_FILTER, ["requestBody"]);
+chrome.webRequest.onBeforeSendHeaders.addListener(handleBeforeSendHeaders, REQUEST_FILTER, ["requestHeaders", "extraHeaders"]);
+chrome.webRequest.onCompleted.addListener(handleCompleted, REQUEST_FILTER);
+chrome.webRequest.onErrorOccurred.addListener(handleError, REQUEST_FILTER);

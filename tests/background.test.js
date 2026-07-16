@@ -1,0 +1,229 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+let loadSequence = 0;
+
+function createEvent() {
+  const listeners = [];
+  return {
+    addListener(listener) { listeners.push(listener); },
+    async emit(...args) { return Promise.all(listeners.map((listener) => listener(...args))); },
+    listeners,
+  };
+}
+
+async function loadBackground(initialSession = {}) {
+  const previousChrome = globalThis.chrome;
+  const events = {
+    message: createEvent(),
+    connect: createEvent(),
+    before: createEvent(),
+    headers: createEvent(),
+    completed: createEvent(),
+    error: createEvent(),
+    tabRemoved: createEvent(),
+  };
+  const session = structuredClone(initialSession);
+  const sessionWrites = [];
+  const sessionRemovals = [];
+  const sidePanelOpens = [];
+  const tabReloads = [];
+
+  globalThis.chrome = {
+    runtime: {
+      onMessage: events.message,
+      onConnect: events.connect,
+    },
+    webRequest: {
+      onBeforeRequest: events.before,
+      onBeforeSendHeaders: events.headers,
+      onCompleted: events.completed,
+      onErrorOccurred: events.error,
+    },
+    tabs: {
+      onRemoved: events.tabRemoved,
+      async reload(tabId) { tabReloads.push(tabId); },
+    },
+    sidePanel: {
+      async open(options) { sidePanelOpens.push(options); },
+    },
+    storage: {
+      session: {
+        async get(key) {
+          if (typeof key === "string") {
+            return Object.hasOwn(session, key) ? { [key]: structuredClone(session[key]) } : {};
+          }
+          return structuredClone(session);
+        },
+        async set(values) {
+          sessionWrites.push(structuredClone(values));
+          Object.assign(session, structuredClone(values));
+        },
+        async remove(key) {
+          sessionRemovals.push(key);
+          delete session[key];
+        },
+      },
+    },
+  };
+
+  const restore = () => {
+    if (previousChrome === undefined) {
+      delete globalThis.chrome;
+    } else {
+      globalThis.chrome = previousChrome;
+    }
+  };
+
+  try {
+    await import(`../extension/background.js?test=${loadSequence++}`);
+  } catch (error) {
+    restore();
+    assert.fail(`background service must load: ${error.message}`);
+  }
+
+  return {
+    events,
+    session,
+    sessionWrites,
+    sessionRemovals,
+    sidePanelOpens,
+    tabReloads,
+    restore,
+    async sendMessage(message) {
+      const responses = await events.message.emit(message, {});
+      return responses.find((response) => response !== undefined);
+    },
+    async emitRequest(details) {
+      await events.before.emit({
+        requestId: "request-1",
+        tabId: 7,
+        type: "xmlhttprequest",
+        method: "GET",
+        url: "https://api.example.com/items",
+        timeStamp: 1,
+        ...details,
+      });
+    },
+    connectPanel(tabId) {
+      const port = {
+        name: "capture-panel",
+        onMessage: createEvent(),
+        onDisconnect: createEvent(),
+        messages: [],
+        postMessage(message) { this.messages.push(structuredClone(message)); },
+      };
+      for (const listener of events.connect.listeners) {
+        listener(port);
+      }
+      for (const listener of port.onMessage.listeners) {
+        listener({ type: "capture:subscribe", tabId });
+      }
+      return port;
+    },
+  };
+}
+
+test("captures only explicitly started tab ids", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await env.events.before.emit({ requestId: "kept", tabId: 7, type: "xmlhttprequest", method: "GET", url: "https://api.example.com/kept", timeStamp: 1 });
+  await env.events.before.emit({ requestId: "ignored", tabId: 8, type: "xmlhttprequest", method: "GET", url: "https://api.example.com/ignored", timeStamp: 2 });
+  const response = await env.sendMessage({ type: "capture:get-state", tabId: 7 });
+  assert.deepEqual(response.state.records.map(({ requestId }) => requestId), ["kept"]);
+});
+
+test("merges request body, headers, and completion into one record", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await env.events.before.emit({
+    requestId: "post",
+    tabId: 7,
+    type: "xmlhttprequest",
+    method: "POST",
+    url: "https://api.example.com/items",
+    timeStamp: 10,
+    requestBody: { formData: { query: ["visible"], token: ["secret"] } },
+  });
+  await env.events.headers.emit({
+    requestId: "post",
+    tabId: 7,
+    requestHeaders: [{ name: "Accept", value: "application/json" }],
+  });
+  await env.events.completed.emit({
+    requestId: "post",
+    tabId: 7,
+    timeStamp: 25,
+    statusCode: 201,
+    fromCache: false,
+  });
+
+  const { records } = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.equal(records.length, 1);
+  assert.equal(records[0].requestBody.kind, "form");
+  assert.match(records[0].requestBody.text, /"query": \[/);
+  assert.match(records[0].requestBody.text, /\[已隐藏\]/);
+  assert.deepEqual(records[0].requestHeaders, [{ name: "Accept", value: "application/json", redacted: false }]);
+  assert.equal(records[0].statusCode, 201);
+  assert.equal(records[0].duration, 15);
+});
+
+test("keeps only the latest 200 records", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  for (let index = 0; index < 201; index += 1) {
+    await env.emitRequest({ requestId: `r${index}`, timeStamp: index });
+  }
+  const { records } = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.equal(records.length, 200);
+  assert.equal(records[0].requestId, "r1");
+  assert.equal(records.at(-1).requestId, "r200");
+});
+
+test("pause retains, clear removes, and tab close deletes state", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  await env.emitRequest({ requestId: "r1", tabId: 7 });
+  assert.equal((await env.sendMessage({ type: "capture:pause", tabId: 7 })).state.records.length, 1);
+  assert.equal((await env.sendMessage({ type: "capture:clear", tabId: 7 })).state.records.length, 0);
+  await env.events.tabRemoved.emit(7);
+  assert.equal(env.sessionRemovals.includes("capture:7"), true);
+});
+
+test("panel receives updates and disconnect pauses its subscribed tab", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const port = env.connectPanel(7);
+  await env.emitRequest({ requestId: "r1", tabId: 7 });
+  assert.deepEqual(port.messages.at(-1).state.records.map(({ requestId }) => requestId), ["r1"]);
+  await port.onDisconnect.emit();
+  assert.equal((await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state.running, false);
+});
+
+test("restores a tab state from session storage after worker restart", async (t) => {
+  const savedState = {
+    tabId: 7,
+    running: true,
+    startedAt: 100,
+    records: [{ requestId: "saved" }],
+  };
+  const env = await loadBackground({ "capture:7": savedState });
+  t.after(env.restore);
+  assert.deepEqual((await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state, savedState);
+  await env.emitRequest({ requestId: "new" });
+  const response = await env.sendMessage({ type: "capture:get-state", tabId: 7 });
+  assert.deepEqual(response.state.records.map(({ requestId }) => requestId), ["saved", "new"]);
+});
+
+test("opens the panel for the requested tab and ignores unknown messages", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  assert.deepEqual(await env.sendMessage({ type: "capture:open-panel", tabId: 7 }), { ok: true });
+  assert.deepEqual(env.sidePanelOpens, [{ tabId: 7 }]);
+  assert.equal(await env.sendMessage({ type: "capture:unknown", tabId: 7 }), undefined);
+});
