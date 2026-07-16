@@ -22,7 +22,9 @@
 ### Task 1: Background Filter Contract
 
 **Files:**
+- Modify: `tests/request-capture.test.js`
 - Modify: `tests/background.test.js`
+- Modify: `extension/request-capture.js`
 - Modify: `extension/background.js`
 
 **Interfaces:**
@@ -31,11 +33,11 @@
 
 - [ ] **Step 1: Write failing tests**
 
-Add tests asserting an empty filter returns `{ ok: false }`, `urlFilter: "  API/Orders  "` is stored as `"API/Orders"`, only case-insensitive URL matches are captured, starting with a different filter clears prior records, and a v0.4.0 state without `urlFilter` is stopped and cleared.
+Add pure-helper tests asserting whitespace normalization, case-insensitive literal matching, and blank-filter rejection. Add background tests asserting an empty filter returns `{ ok: false }`, `urlFilter: "  API/Orders  "` is stored as `"API/Orders"`, only URL matches are captured, starting with a different filter clears prior records, and a v0.4.0 state without `urlFilter` is stopped and cleared.
 
 - [ ] **Step 2: Verify RED**
 
-Run `node --test tests/background.test.js`. Expected: the new filter tests fail because start messages currently accept no filter and every request is recorded.
+Run `node --test tests/request-capture.test.js tests/background.test.js`. Expected: the new filter tests fail because helpers are missing, start messages currently accept no filter, and every request is recorded.
 
 - [ ] **Step 3: Implement the minimum contract**
 
@@ -47,12 +49,12 @@ if (!matchesUrlFilter(details.url, state.urlFilter)) return null;
 
 - [ ] **Step 4: Verify GREEN**
 
-Run `node --test tests/background.test.js`. Expected: all background tests pass.
+Run `node --test tests/request-capture.test.js tests/background.test.js`. Expected: all filter and background tests pass.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add extension/background.js tests/background.test.js
+git add extension/request-capture.js extension/background.js tests/request-capture.test.js tests/background.test.js
 git commit -m "feat: require a capture URL filter"
 ```
 
