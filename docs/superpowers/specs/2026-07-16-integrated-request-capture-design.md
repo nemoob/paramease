@@ -1,7 +1,7 @@
 # ParamEase Integrated Request Capture Design
 
-**Date:** 2026-07-16  
-**Target release:** v0.4.0  
+**Date:** 2026-07-16
+**Target release:** v0.4.0
 **Status:** Proposed for user review
 
 ## Summary
