@@ -143,6 +143,10 @@ function createEvent() {
   };
 }
 
+function childWithClass(element, className) {
+  return element.children.find((child) => child.className === className);
+}
+
 let moduleSequence = 0;
 
 async function loadSidePanel({
@@ -374,7 +378,7 @@ test("renders, filters, copies, and hands selected URL to the popup", async (t) 
   assert.equal(env.elements["request-list"].children.length, 2);
   assert.equal(env.elements["request-count"].textContent, "2");
   assert.equal(env.elements["empty-state"].hidden, true);
-  await env.elements["request-list"].children[0].dispatch("click");
+  await childWithClass(env.elements["request-list"].children[0], "request-row-main").dispatch("click");
   assert.match(env.elements["request-detail-content"].textContent, /tag\s+one/);
   assert.match(env.elements["request-detail-content"].textContent, /tag\s+two/);
   assert.match(env.elements["request-detail-content"].textContent, /net::ERR_FAILED/);
@@ -382,7 +386,7 @@ test("renders, filters, copies, and hands selected URL to the popup", async (t) 
   assert.match(env.elements["request-detail-content"].textContent, /Authorization\s+\[已隐藏\]/);
   assert.match(env.elements["request-detail-content"].textContent, /"query": "中剧"/);
 
-  await env.elements["request-list"].children[1].dispatch("click");
+  await childWithClass(env.elements["request-list"].children[1], "request-row-main").dispatch("click");
   assert.equal(env.elements["request-detail-content"].textContent.includes(older.url), true);
   env.elements["request-search"].value = "中剧";
   await env.elements["request-search"].dispatch("input");
@@ -412,6 +416,34 @@ test("renders, filters, copies, and hands selected URL to the popup", async (t) 
   const writesBeforeDisabledCopy = env.clipboardWrites.length;
   await env.elements["copy-request-url"].dispatch("click");
   assert.equal(env.clipboardWrites.length, writesBeforeDisabledCopy);
+});
+
+test("copies a result URL without changing the selected request", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  await env.emitState({ tabId: 7, running: true, startedAt: 1, records: [older, selected] });
+
+  const [selectedRow, olderRow] = env.elements["request-list"].children;
+  const selectedMain = childWithClass(selectedRow, "request-row-main");
+  const selectedCopy = childWithClass(selectedRow, "request-row-copy");
+  const olderCopy = childWithClass(olderRow, "request-row-copy");
+  assert.equal(selectedRow.tagName, "DIV");
+  assert.equal(selectedMain?.tagName, "BUTTON");
+  assert.equal(selectedCopy?.tagName, "BUTTON");
+  assert.equal(olderCopy?.tagName, "BUTTON");
+  assert.notEqual(selectedCopy, olderCopy);
+  assert.equal(selectedMain.children.some(({ tagName }) => tagName === "BUTTON"), false);
+  assert.match(olderCopy.attributes.get("aria-label"), /复制.*\/list\?page=1/);
+
+  await selectedMain.dispatch("click");
+  assert.equal(env.document.activeElement.className, "request-row-main");
+  assert.equal(env.document.activeElement.dataset.requestId, selected.requestId);
+  assert.equal(env.elements["request-detail-content"].textContent.includes(selected.url), true);
+  await olderCopy.dispatch("click");
+
+  assert.deepEqual(env.clipboardWrites, [older.url]);
+  assert.equal(env.elements["request-detail-content"].textContent.includes(selected.url), true);
+  assert.match(env.elements.notice.textContent, /URL 已复制/);
 });
 
 test("popup failure safely copies the selected interface URL", async (t) => {

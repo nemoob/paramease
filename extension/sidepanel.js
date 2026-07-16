@@ -77,21 +77,33 @@ function requestStatus(record) {
 
 function renderRequestList({ focusRequestId = null } = {}) {
   const records = visibleRecords();
+  const focusTargets = new Map();
   const rows = records.map((record) => {
-    const row = element("button", "request-row");
-    row.type = "button";
+    const row = element("div", "request-row");
     row.dataset.requestId = record.requestId;
     row.setAttribute("aria-selected", String(record.requestId === state.selectedRequestId));
-    row.setAttribute("aria-label", `${record.method} ${requestStatus(record)} ${record.url}`);
-    row.append(
+    const main = element("button", "request-row-main");
+    main.type = "button";
+    main.dataset.requestId = record.requestId;
+    main.setAttribute("aria-label", `${record.method} ${requestStatus(record)} ${record.url}`);
+    main.append(
       element("strong", "request-row-method", `${record.method} · ${requestStatus(record)}`),
       element("span", "request-row-path", record.path || record.url),
       element("span", "request-row-meta", `${record.domain || ""}${record.duration === null ? "" : ` · ${record.duration} ms`}`),
     );
-    row.addEventListener("click", () => {
+    main.addEventListener("click", () => {
       state.selectedRequestId = record.requestId;
       render({ focusRequestId: record.requestId });
     });
+    const copy = element("button", "request-row-copy", "复制");
+    copy.type = "button";
+    copy.setAttribute("aria-label", `复制 ${record.path || record.url} 的 URL`);
+    copy.addEventListener("click", () => copyText(
+      record.url,
+      record.urlRedacted ? "URL 已复制，敏感参数已隐藏。" : "URL 已复制，请确认敏感数据后再分享。",
+    ));
+    row.append(main, copy);
+    focusTargets.set(record.requestId, main);
     return row;
   });
   elements.requestList.replaceChildren(...rows);
@@ -105,7 +117,7 @@ function renderRequestList({ focusRequestId = null } = {}) {
       : "没有匹配的接口。";
   }
   if (focusRequestId) {
-    rows.find(({ dataset }) => dataset.requestId === focusRequestId)?.focus();
+    focusTargets.get(focusRequestId)?.focus();
   }
 }
 
