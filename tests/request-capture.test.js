@@ -45,12 +45,38 @@ test("redacts sensitive headers case-insensitively", () => {
   assert.deepEqual(sanitizeHeaders([
     { name: "Authorization", value: "Bearer secret" },
     { name: "Cookie", value: "sid=secret" },
+    { name: "X-Api-Key", value: "mixed-case-secret" },
     { name: "Content-Type", value: "application/json" },
   ]), [
     { name: "Authorization", value: "[已隐藏]", redacted: true },
     { name: "Cookie", value: "[已隐藏]", redacted: true },
+    { name: "X-Api-Key", value: "[已隐藏]", redacted: true },
     { name: "Content-Type", value: "application/json", redacted: false },
   ]);
+});
+
+test("sanitizes URL credentials and sensitive query values before capture", () => {
+  const record = createRequestRecord({
+    requestId: "secure-url", tabId: 7, method: "GET",
+    url: "https://alice:password123@api.example.com/items?access_token=secret-token&tag=first&tag=last&safe=1",
+    timeStamp: 1,
+  });
+  const parsed = new URL(record.url);
+  assert.equal(parsed.username, "");
+  assert.equal(parsed.password, "");
+  assert.equal(parsed.searchParams.get("access_token"), "[已隐藏]");
+  assert.deepEqual(record.query, [
+    ["access_token", "[已隐藏]"],
+    ["tag", "first"],
+    ["tag", "last"],
+    ["safe", "1"],
+  ]);
+  assert.doesNotMatch(record.url, /alice|password123|secret-token/);
+  assert.doesNotMatch(record.path, /password123|secret-token/);
+
+  const curl = buildSanitizedCurl(record);
+  assert.doesNotMatch(curl.command, /alice|password123|secret-token/);
+  assert.equal(curl.redacted, true);
 });
 
 test("redacts nested JSON and truncates large raw bodies", () => {

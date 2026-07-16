@@ -51,16 +51,46 @@ function joinRawBytes(raw) {
   return joined;
 }
 
+function sanitizeRequestUrl(value) {
+  const parsed = new URL(value);
+  let redacted = Boolean(parsed.username || parsed.password);
+  parsed.username = "";
+  parsed.password = "";
+
+  const query = Array.from(parsed.searchParams.entries()).map(([name, queryValue]) => {
+    if (SENSITIVE_NAME.test(name)) {
+      redacted = true;
+      return [name, REDACTED_VALUE];
+    }
+    return [name, queryValue];
+  });
+  if (redacted && query.some(([name]) => SENSITIVE_NAME.test(name))) {
+    parsed.search = "";
+    for (const [name, queryValue] of query) {
+      parsed.searchParams.append(name, queryValue);
+    }
+  }
+
+  return {
+    url: parsed.href,
+    path: `${parsed.pathname}${parsed.search}`,
+    query,
+    redacted,
+  };
+}
+
 export function createRequestRecord(details) {
   const parsed = new URL(details.url);
+  const sanitizedUrl = sanitizeRequestUrl(details.url);
   return {
     requestId: details.requestId,
     tabId: details.tabId,
     method: details.method,
-    url: details.url,
+    url: sanitizedUrl.url,
     domain: parsed.host,
-    path: `${parsed.pathname}${parsed.search}`,
-    query: Array.from(parsed.searchParams.entries()),
+    path: sanitizedUrl.path,
+    query: sanitizedUrl.query,
+    urlRedacted: sanitizedUrl.redacted,
     requestHeaders: [],
     requestBody: null,
     startedAt: details.timeStamp,
@@ -122,7 +152,8 @@ export function buildSanitizedCurl(record) {
   const safeHeaders = headers.filter(({ name, redacted }) => !redacted && !SENSITIVE_NAME.test(name));
   const body = record.requestBody;
   const omittedRawBody = Boolean(body?.unsafeRaw);
-  const parts = ["curl", "-X", record.method, shellQuote(record.url)];
+  const sanitizedUrl = sanitizeRequestUrl(record.url);
+  const parts = ["curl", "-X", record.method, shellQuote(sanitizedUrl.url)];
 
   for (const { name, value = "" } of safeHeaders) {
     parts.push("-H", shellQuote(`${name}: ${value}`));
@@ -133,7 +164,8 @@ export function buildSanitizedCurl(record) {
 
   return {
     command: parts.join(" "),
-    redacted: headers.length !== safeHeaders.length || Boolean(body?.text?.includes(REDACTED_VALUE)),
+    redacted: Boolean(record.urlRedacted) || sanitizedUrl.redacted
+      || headers.length !== safeHeaders.length || Boolean(body?.text?.includes(REDACTED_VALUE)),
     omittedRawBody,
   };
 }
