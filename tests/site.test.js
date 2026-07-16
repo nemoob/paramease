@@ -71,6 +71,7 @@ test("project check validates the site script", async () => {
   assert.match(packageJson.scripts.check, /node --check extension\/timestamp\.js/);
   assert.match(packageJson.scripts.check, /node --check extension\/request-capture\.js/);
   assert.match(packageJson.scripts.check, /node --check extension\/background\.js/);
+  assert.match(packageJson.scripts.check, /node --check extension\/sidepanel\.js/);
   assert.match(packageJson.scripts.check, /node --check site\/app\.js/);
 });
 
