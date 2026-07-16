@@ -157,16 +157,19 @@ function renderRequestDetail() {
 function renderControls() {
   const running = state.capture.running === true;
   const usable = state.supported && state.connected;
+  const omitted = state.capture.omittedRecords || 0;
+  const hasHistory = state.capture.records.length > 0 || omitted > 0;
   elements.startCapture.disabled = !usable || running;
   elements.refreshCapture.disabled = !usable;
   elements.pauseCapture.disabled = !usable || !running;
-  elements.clearCapture.disabled = !usable || state.capture.records.length === 0;
-  if (!state.supported) elements.captureStatus.textContent = "不支持此页面";
-  else if (!state.connected) elements.captureStatus.textContent = "连接已断开";
-  else if (state.permissionDenied) elements.captureStatus.textContent = "未授权";
-  else if (running) elements.captureStatus.textContent = "抓取中";
-  else if (state.capture.records.length > 0) elements.captureStatus.textContent = "已暂停";
-  else elements.captureStatus.textContent = "未开始";
+  elements.clearCapture.disabled = !usable || !hasHistory;
+  let label = "未开始";
+  if (!state.supported) label = "不支持此页面";
+  else if (!state.connected) label = "连接已断开";
+  else if (state.permissionDenied) label = "未授权";
+  else if (running) label = "抓取中";
+  else if (hasHistory) label = "已暂停";
+  elements.captureStatus.textContent = `${label}${omitted ? ` · 已省略 ${omitted} 条` : ""}`;
 }
 
 function render(options) {
@@ -256,7 +259,8 @@ elements.pauseCapture.addEventListener("click", () => runAction(async () => {
 }));
 
 elements.clearCapture.addEventListener("click", () => runAction(async () => {
-  if (state.capture.records.length === 0 || !window.confirm("清空当前标签页的全部接口记录？")) return;
+  if ((state.capture.records.length === 0 && !(state.capture.omittedRecords || 0))
+    || !window.confirm("清空当前标签页的全部接口记录？")) return;
   await sendCaptureMessage("capture:clear");
   setNotice("接口记录已清空。");
 }));
@@ -282,7 +286,7 @@ elements.copyRequestCurl.addEventListener("click", () => runAction(async () => {
   if (result.redacted) notes.push("敏感字段已隐藏");
   if (result.omittedHeaders) notes.push("非必要请求头已省略");
   if (result.omittedRawBody) notes.push("原始请求体已省略");
-  await copyText(result.command, `cURL 已复制${notes.length ? `，${notes.join("，")}` : ""}。`);
+  await copyText(result.command, `cURL (bash/zsh) 已复制${notes.length ? `，${notes.join("，")}` : ""}。`);
 }));
 
 elements.editRequestParams.addEventListener("click", () => runAction(async () => {

@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_BODY_BYTES,
+  MAX_CAPTURE_SESSION_BYTES,
   buildSanitizedCurl,
   createRequestRecord,
   decodeRequestBody,
   matchesRequest,
   mergeRequestEvent,
   sanitizeHeaders,
+  fitCaptureStatesForSession,
   trimRequestRecords,
 } from "../extension/request-capture.js";
 
@@ -55,6 +57,28 @@ test("redacts sensitive headers case-insensitively", () => {
   ]);
 });
 
+test("redacts common credential and OAuth field names", () => {
+  const headers = sanitizeHeaders([
+    { name: "X-Amz-Credential", value: "credential-value" },
+    { name: "X-Amz-Signature", value: "signature-value" },
+    { name: "X-Auth", value: "auth-value" },
+    { name: "X-JWT", value: "jwt-value" },
+  ]);
+  assert.equal(headers.every(({ value, redacted }) => value === "[已隐藏]" && redacted), true);
+
+  const record = createRequestRecord({
+    requestId: "oauth", tabId: 7, method: "GET",
+    url: "https://api.example.com/callback?code=oauth-code&state=oauth-state&signature=signed&safe=1",
+    timeStamp: 1,
+  });
+  assert.doesNotMatch(record.url, /oauth-code|oauth-state|signed/);
+  assert.equal(new URL(record.url).searchParams.get("safe"), "1");
+
+  const body = decodeRequestBody({ formData: { credential: ["secret"], nested: [JSON.stringify({ jwt: "secret" })] } });
+  assert.doesNotMatch(body.text, /"credential": \[\s*"secret"/);
+  assert.match(body.text, /\[已隐藏\]/);
+});
+
 test("sanitizes URL credentials and sensitive query values before capture", () => {
   const record = createRequestRecord({
     requestId: "secure-url", tabId: 7, method: "GET",
@@ -81,17 +105,27 @@ test("sanitizes URL credentials and sensitive query values before capture", () =
 
 test("redacts nested JSON and truncates large raw bodies", () => {
   const bytes = new TextEncoder().encode(JSON.stringify({
-    keyword: "中剧", account: { password: "secret", token: "abc" },
+    keyword: "中剧", account: { password: "secret", token: "abc", credential: "cred", jwt: "signed" },
   })).buffer;
   const json = decodeRequestBody({ raw: [{ bytes }] });
   assert.equal(json.kind, "json");
   assert.match(json.text, /"password": "\[已隐藏\]"/);
+  assert.doesNotMatch(json.text, /"credential": "cred"|"jwt": "signed"/);
   assert.equal(json.unsafeRaw, false);
   const raw = decodeRequestBody({ raw: [{
     bytes: new TextEncoder().encode("x".repeat(MAX_BODY_BYTES + 32)).buffer,
   }] });
   assert.equal(raw.truncated, true);
   assert.equal(new TextEncoder().encode(raw.text).byteLength <= MAX_BODY_BYTES, true);
+});
+
+test("limits raw request bytes before decoding or parsing", () => {
+  const oversized = new Uint8Array(MAX_BODY_BYTES * 4).fill(97);
+  const body = decodeRequestBody({ raw: [{ bytes: oversized.buffer }, { bytes: oversized.buffer }] });
+  assert.equal(body.kind, "raw");
+  assert.equal(body.truncated, true);
+  assert.equal(body.unsafeRaw, true);
+  assert.ok(new TextEncoder().encode(body.text).byteLength <= MAX_BODY_BYTES);
 });
 
 test("builds shell-safe cURL without protected headers", () => {
@@ -157,4 +191,35 @@ test("searches decoded values and keeps the newest records", () => {
   assert.equal(matchesRequest(record, "中剧"), true);
   const records = Array.from({ length: 205 }, (_, index) => ({ requestId: String(index) }));
   assert.deepEqual(trimRequestRecords(records).map(({ requestId }) => requestId), records.slice(-200).map(({ requestId }) => requestId));
+});
+
+test("fits records across tabs within a total session budget", () => {
+  const largeBody = "x".repeat(64 * 1024);
+  const makeRecord = (requestId, startedAt) => ({
+    requestId, startedAt, method: "POST", url: `https://api.example.com/${requestId}`,
+    requestHeaders: [], requestBody: { kind: "raw", text: largeBody, truncated: false, unsafeRaw: true },
+  });
+  const states = {
+    "capture:7": { tabId: 7, running: true, startedAt: 1, omittedRecords: 0, records: Array.from({ length: 100 }, (_, i) => makeRecord(`a${i}`, i)) },
+    "capture:8": { tabId: 8, running: true, startedAt: 2, omittedRecords: 0, records: Array.from({ length: 100 }, (_, i) => makeRecord(`b${i}`, 100 + i)) },
+  };
+  const fitted = fitCaptureStatesForSession(states, MAX_CAPTURE_SESSION_BYTES);
+  const bytes = new TextEncoder().encode(JSON.stringify(fitted)).byteLength;
+  assert.ok(bytes <= MAX_CAPTURE_SESSION_BYTES);
+  assert.ok(fitted["capture:7"].omittedRecords + fitted["capture:8"].omittedRecords > 0);
+  assert.ok(fitted["capture:8"].records.some(({ requestId }) => requestId === "b99"));
+});
+
+test("drops an individually oversized URL or header record", () => {
+  const oversizedRecord = {
+    requestId: "huge", startedAt: 1, method: "GET",
+    url: `https://api.example.com/?value=${"x".repeat(400 * 1024)}`,
+    requestHeaders: [{ name: "X-Large", value: "y".repeat(400 * 1024), redacted: false }],
+    requestBody: null,
+  };
+  const fitted = fitCaptureStatesForSession({
+    "capture:7": { tabId: 7, running: true, startedAt: 1, records: [oversizedRecord] },
+  });
+  assert.deepEqual(fitted["capture:7"].records, []);
+  assert.equal(fitted["capture:7"].omittedRecords, 1);
 });

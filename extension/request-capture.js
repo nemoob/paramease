@@ -1,7 +1,9 @@
 export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_RECORDS = 200;
+export const MAX_RECORD_BYTES = 256 * 1024;
+export const MAX_CAPTURE_SESSION_BYTES = 4 * 1024 * 1024;
 
-const SENSITIVE_NAME = /(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|token|secret|session|api[-_]?key)/i;
+const SENSITIVE_NAME = /(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|token|secret|session|api[-_]?key|access[-_]?key|credential|signature|jwt|auth|client[-_]?secret|(?:^|[-_])code$|(?:^|[-_])state$)/i;
 const REDACTED_VALUE = "[已隐藏]";
 const CURL_HEADER_ALLOWLIST = new Set(["accept", "content-type"]);
 
@@ -37,19 +39,32 @@ function limitUtf8(text) {
 }
 
 function joinRawBytes(raw) {
-  const chunks = raw
-    .map(({ bytes }) => bytes && new Uint8Array(bytes))
-    .filter(Boolean);
+  const chunks = [];
+  let byteLength = 0;
+  let truncated = false;
+  for (const item of raw) {
+    if (!item.bytes) continue;
+    const chunk = new Uint8Array(item.bytes);
+    const available = MAX_BODY_BYTES - byteLength;
+    if (available <= 0) {
+      truncated = true;
+      continue;
+    }
+    const kept = chunk.subarray(0, available);
+    chunks.push(kept);
+    byteLength += kept.byteLength;
+    if (kept.byteLength < chunk.byteLength) truncated = true;
+  }
   if (chunks.length === 0) {
     return null;
   }
-  const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
+  const joined = new Uint8Array(byteLength);
   let offset = 0;
   for (const chunk of chunks) {
     joined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return joined;
+  return { bytes: joined, truncated };
 }
 
 function sanitizeRequestUrl(value) {
@@ -134,12 +149,15 @@ export function decodeRequestBody(requestBody) {
     return { kind: "form", ...limited, unsafeRaw: false };
   }
 
-  const bytes = requestBody?.raw && joinRawBytes(requestBody.raw);
-  if (!bytes) {
+  const raw = requestBody?.raw && joinRawBytes(requestBody.raw);
+  if (!raw) {
     return { kind: "empty", text: "", truncated: false, unsafeRaw: false };
   }
 
-  const decoded = new TextDecoder().decode(bytes);
+  const decoded = new TextDecoder().decode(raw.bytes);
+  if (raw.truncated) {
+    return { kind: "raw", text: decoded, truncated: true, unsafeRaw: true };
+  }
   try {
     const limited = limitUtf8(JSON.stringify(redactValues(JSON.parse(decoded)), null, 2));
     return { kind: "json", ...limited, unsafeRaw: false };
@@ -196,4 +214,54 @@ export function matchesRequest(record, query) {
 
 export function trimRequestRecords(records, maximum = MAX_RECORDS) {
   return maximum > 0 ? records.slice(-maximum) : [];
+}
+
+function serializedBytes(value) {
+  return new TextEncoder().encode(JSON.stringify(value) ?? "").byteLength;
+}
+
+export function fitCaptureStatesForSession(captureStates, maximumBytes = MAX_CAPTURE_SESSION_BYTES) {
+  const fitted = Object.fromEntries(Object.entries(captureStates).map(([key, state]) => [key, {
+    ...state,
+    omittedRecords: Number(state.omittedRecords) || 0,
+    records: [...(state.records || [])],
+  }]));
+
+  for (const state of Object.values(fitted)) {
+    const kept = [];
+    for (const record of state.records) {
+      if (serializedBytes(record) > MAX_RECORD_BYTES) {
+        state.omittedRecords += 1;
+      } else {
+        kept.push(record);
+      }
+    }
+    state.records = kept;
+  }
+
+  let totalBytes = serializedBytes(fitted);
+  if (totalBytes > maximumBytes) {
+    const candidates = Object.entries(fitted).flatMap(([key, state]) => state.records.map((record, index) => ({
+      key,
+      index,
+      startedAt: record.startedAt ?? 0,
+      bytes: serializedBytes(record),
+    }))).sort((left, right) => left.startedAt - right.startedAt
+      || left.key.localeCompare(right.key)
+      || left.index - right.index);
+    const omittedIndexes = new Map();
+    for (const candidate of candidates) {
+      if (totalBytes <= maximumBytes) break;
+      const indexes = omittedIndexes.get(candidate.key) ?? new Set();
+      indexes.add(candidate.index);
+      omittedIndexes.set(candidate.key, indexes);
+      totalBytes -= candidate.bytes;
+    }
+    for (const [key, indexes] of omittedIndexes) {
+      fitted[key].records = fitted[key].records.filter((_, index) => !indexes.has(index));
+      fitted[key].omittedRecords += indexes.size;
+    }
+  }
+
+  return fitted;
 }

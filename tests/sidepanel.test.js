@@ -16,6 +16,8 @@ test("side panel exposes capture controls and no remote assets", async () => {
     "edit-request-params", "notice",
   ]) assert.match(html, new RegExp(`id=["']${id}["']`));
   assert.match(html, /aria-live=["']polite["']/);
+  assert.match(html, /复制 cURL \(bash\/zsh\)/);
+  assert.match(html, /option value=["']3xx["']/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.match(css, /@media\s*\(max-width:/);
   assert.doesNotMatch(script, /fetch\(|XMLHttpRequest|WebSocket/);
@@ -369,6 +371,14 @@ test("pause, clear, and disconnect keep understandable states", async (t) => {
   await env.port.onDisconnect.emit();
   assert.equal(env.elements["capture-status"].textContent, "连接已断开");
   assert.match(env.elements.notice.textContent, /重新打开/);
+});
+
+test("capture status announces omitted records", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  await env.emitState({ tabId: 7, running: true, startedAt: 1, omittedRecords: 3, records: [older] });
+  assert.match(env.elements["capture-status"].textContent, /已省略 3 条/);
+  assert.equal(env.elements["clear-capture"].disabled, false);
 });
 
 test("side panel keeps content and notice in stable grid areas", async () => {

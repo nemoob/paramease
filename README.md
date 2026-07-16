@@ -21,7 +21,7 @@ ParamEase is a local-first Chrome extension for editing GET parameters and inspe
 - Convert Unix timestamps locally and fill recognized time parameters with the current time.
 - Copy the edited URL or apply it to the current tab while preserving its path and fragment.
 - Open Request capture in a persistent side panel and search Fetch/XHR metadata from the explicitly selected tab.
-- Inspect decoded Query values and request bodies when Chrome provides them, then copy a URL or sanitized cURL.
+- Inspect decoded Query values and request bodies when Chrome provides them, then copy a URL or sanitized cURL for bash/zsh.
 - Work entirely in the browser with no account, telemetry, or data sent by ParamEase.
 
 ## Installation
@@ -62,7 +62,7 @@ Choose Precision, Aurora, or Command from the popup. Precision is the default, a
 
 ## Privacy
 
-ParamEase processes URLs and captured request data locally. It sends no data itself and includes no analytics, ads, accounts, or remote code. Sensitive headers and structured fields are masked before display and clipboard output, but captured business data can still be sensitive and should be handled carefully. A sanitized cURL intentionally omits credentials and is not guaranteed to reproduce an authenticated request. See [SECURITY.md](SECURITY.md) for reporting security issues.
+ParamEase processes URLs and captured request data locally. It sends no data itself and includes no analytics, ads, accounts, or remote code. Sensitive headers and structured fields are masked before display and clipboard output, but captured business data can still be sensitive and should be handled carefully. A sanitized cURL intentionally omits credentials, targets bash/zsh syntax (not Windows `cmd.exe`), and is not guaranteed to reproduce an authenticated request. See [SECURITY.md](SECURITY.md) for reporting security issues.
 
 ## Development
 

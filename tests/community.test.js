@@ -46,6 +46,8 @@ test("README explains permissions, privacy, installation and testing", async () 
   ]) {
     assert.match(readme, new RegExp(text, "i"));
   }
+  assert.match(readme, /bash\/zsh/);
+  assert.match(readme, /Windows `cmd\.exe`/);
 });
 
 test("release packaging includes the complete extension directory", async () => {

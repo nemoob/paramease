@@ -1,5 +1,7 @@
 import {
+  MAX_CAPTURE_SESSION_BYTES,
   createRequestRecord,
+  fitCaptureStatesForSession,
   mergeRequestEvent,
   trimRequestRecords,
 } from "./request-capture.js";
@@ -10,8 +12,9 @@ const stateLoads = new Map();
 const tabTransitions = new Map();
 const removedTabs = new Set();
 const tabGenerations = new Map();
+let storageTransition = Promise.resolve();
 const storageKey = (tabId) => `capture:${tabId}`;
-const emptyState = (tabId) => ({ tabId, running: false, startedAt: null, records: [] });
+const emptyState = (tabId) => ({ tabId, running: false, startedAt: null, omittedRecords: 0, records: [] });
 const REQUEST_FILTER = { urls: ["<all_urls>"], types: ["xmlhttprequest"] };
 
 function tabGeneration(tabId) {
@@ -26,6 +29,14 @@ function enqueueTabTransition(tabId, transition) {
     if (tabTransitions.get(tabId) === next) {
       tabTransitions.delete(tabId);
     }
+  });
+}
+
+function enqueueStorageTransition(transition) {
+  const next = storageTransition.catch(() => undefined).then(transition);
+  storageTransition = next;
+  return next.finally(() => {
+    if (storageTransition === next) storageTransition = Promise.resolve();
   });
 }
 
@@ -67,10 +78,31 @@ function broadcast(state) {
 }
 
 async function saveState(state) {
-  states.set(state.tabId, state);
-  await chrome.storage.session.set({ [storageKey(state.tabId)]: state });
-  broadcast(state);
-  return state;
+  return enqueueStorageTransition(async () => {
+    const stored = await chrome.storage.session.get(null);
+    let captureStates = Object.fromEntries(Object.entries(stored)
+      .filter(([key]) => key.startsWith("capture:")));
+    captureStates[storageKey(state.tabId)] = state;
+    let budget = MAX_CAPTURE_SESSION_BYTES;
+
+    while (true) {
+      const fitted = fitCaptureStatesForSession(captureStates, budget);
+      try {
+        await chrome.storage.session.set(fitted);
+        for (const [key, fittedState] of Object.entries(fitted)) {
+          const tabId = Number(key.slice("capture:".length));
+          if (!Number.isInteger(tabId) || removedTabs.has(tabId)) continue;
+          states.set(tabId, fittedState);
+          broadcast(fittedState);
+        }
+        return fitted[storageKey(state.tabId)] ?? emptyState(state.tabId);
+      } catch (error) {
+        if (!/quota|QUOTA_BYTES/i.test(error?.message || "") || budget <= 64 * 1024) throw error;
+        captureStates = fitted;
+        budget = Math.max(64 * 1024, Math.floor(budget / 2));
+      }
+    }
+  });
 }
 
 function mergeEvent(details, eventName) {
@@ -89,7 +121,12 @@ function mergeEvent(details, eventName) {
     } else {
       records[index] = record;
     }
-    await saveState({ ...state, records: trimRequestRecords(records) });
+    const trimmedRecords = trimRequestRecords(records);
+    await saveState({
+      ...state,
+      omittedRecords: (state.omittedRecords || 0) + records.length - trimmedRecords.length,
+      records: trimmedRecords,
+    });
   });
 }
 
@@ -141,7 +178,7 @@ async function handleMessage(message) {
     }
     return message.type === "capture:pause"
       ? saveState({ ...current, running: false })
-      : saveState({ ...current, records: [] });
+      : saveState({ ...current, omittedRecords: 0, records: [] });
   });
   return { ok: true, state };
 }
@@ -231,7 +268,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   return enqueueTabTransition(tabId, async () => {
     states.delete(tabId);
     ports.delete(tabId);
-    await chrome.storage.session.remove(storageKey(tabId));
+    await enqueueStorageTransition(() => chrome.storage.session.remove(storageKey(tabId)));
   });
 });
 

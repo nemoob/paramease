@@ -36,6 +36,7 @@ async function loadBackground(initialSession = {}) {
   const tabReloads = [];
   const sessionGetGates = [];
   const sessionSetGates = [];
+  const sessionSetErrors = [];
 
   globalThis.chrome = {
     runtime: {
@@ -70,6 +71,8 @@ async function loadBackground(initialSession = {}) {
         },
         async set(values) {
           sessionWrites.push(structuredClone(values));
+          const setError = sessionSetErrors.shift();
+          if (setError) throw setError;
           const gate = sessionSetGates.shift();
           if (gate) {
             gate.started.resolve();
@@ -123,6 +126,9 @@ async function loadBackground(initialSession = {}) {
         started: gate.started.promise,
         release: () => gate.release.resolve(),
       };
+    },
+    failNextSessionSet(error = new Error("QUOTA_BYTES quota exceeded")) {
+      sessionSetErrors.push(error);
     },
     async sendMessage(message) {
       const responses = await events.message.emit(message, {});
@@ -215,6 +221,22 @@ test("keeps only the latest 200 records", async (t) => {
   assert.equal(records.length, 200);
   assert.equal(records[0].requestId, "r1");
   assert.equal(records.at(-1).requestId, "r200");
+  assert.equal((await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state.omittedRecords, 1);
+});
+
+test("recovers from a session quota rejection without diverging UI state", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+  await env.sendMessage({ type: "capture:start", tabId: 7 });
+  const port = env.connectPanel(7);
+  env.failNextSessionSet();
+
+  await env.emitRequest({ requestId: "after-quota", requestBody: { raw: [{ bytes: new TextEncoder().encode("visible").buffer }] } });
+
+  const state = (await env.sendMessage({ type: "capture:get-state", tabId: 7 })).state;
+  assert.deepEqual(state, env.session["capture:7"]);
+  assert.deepEqual(port.messages.at(-1).state, state);
+  assert.equal(state.records.at(-1).requestId, "after-quota");
 });
 
 test("pause retains, clear removes, and tab close deletes state", async (t) => {
