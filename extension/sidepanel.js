@@ -97,6 +97,7 @@ function renderRequestList({ focusRequestId = null } = {}) {
     });
     const copy = element("button", "request-row-copy", "复制");
     copy.type = "button";
+    copy.dataset.requestId = record.requestId;
     copy.setAttribute("aria-label", `复制 ${record.path || record.url} 的 URL`);
     copy.addEventListener("click", () => copyText(
       record.url,

@@ -444,6 +444,11 @@ test("copies a result URL without changing the selected request", async (t) => {
   assert.deepEqual(env.clipboardWrites, [older.url]);
   assert.equal(env.elements["request-detail-content"].textContent.includes(selected.url), true);
   assert.match(env.elements.notice.textContent, /URL 已复制/);
+
+  olderCopy.focus();
+  await env.emitState({ tabId: 7, running: true, startedAt: 1, records: [older, selected] });
+  assert.equal(env.document.activeElement.className, "request-row-main");
+  assert.equal(env.document.activeElement.dataset.requestId, older.requestId);
 });
 
 test("popup failure safely copies the selected interface URL", async (t) => {
