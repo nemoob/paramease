@@ -20,13 +20,13 @@ ParamEase is a local-first Chrome extension for editing GET parameters and inspe
 - Highlight modified, added, and disabled rows, then Restore the original URL with undo.
 - Convert Unix timestamps locally and fill recognized time parameters with the current time.
 - Copy the edited URL or apply it to the current tab while preserving its path and fragment.
-- Open Request capture in a persistent side panel and search Fetch/XHR metadata from the explicitly selected tab.
-- Inspect decoded Query values and request bodies when Chrome provides them, then copy a URL or sanitized cURL for bash/zsh.
+- Open Request capture in a persistent side panel after entering a required URL keyword, storing only matching Fetch/XHR requests from the explicitly selected tab.
+- Inspect decoded Query values and request bodies when Chrome provides them, then copy a URL directly from a result row or copy a sanitized cURL for bash/zsh.
 - Work entirely in the browser with no account, telemetry, or data sent by ParamEase.
 
 ## Installation
 
-1. [Download ParamEase v0.4.0](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.0.zip) and extract it.
+1. [Download ParamEase v0.4.1](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.1.zip) and extract it.
 2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose the extracted directory containing `manifest.json`.
@@ -46,7 +46,7 @@ The installed Skill downloads or checks out ParamEase, validates the manifest, a
 
 Open an HTTP or HTTPS page, select ParamEase from the Chrome toolbar, then search or edit its GET parameters. Use **Import** to merge or replace parameters from a complete URL or query string. Use **Copy URL** to copy the current result or **Apply and refresh** to navigate the active tab. Unsupported pages such as `chrome://` URLs remain unchanged.
 
-Select **Request capture** to open the side panel. Capture begins only after you explicitly press Start or Refresh and capture. On first use, Chrome asks for optional host access to HTTP and HTTPS sites. ParamEase records only the selected tab's Fetch/XHR request metadata and request bodies when Chrome makes them available; it never reads response bodies. Records are limited to 200 per tab and kept only for the browser session.
+Select **Request capture** to open the side panel. Enter a URL keyword before starting capture, then explicitly press Start or Refresh and capture. Requests that do not match are not saved. Each result row lets you copy its URL directly. On first use, Chrome asks for optional host access to HTTP and HTTPS sites. ParamEase records only matching Fetch/XHR request metadata and request bodies from the selected tab when Chrome makes them available; it never reads response bodies. Records are limited to 200 per tab and kept only for the browser session.
 
 ## Themes
 
@@ -88,7 +88,7 @@ Run syntax and automated contract tests with:
 npm run check
 ```
 
-For extension UI changes, also load `extension/` in Chrome and smoke-test parameter editing plus Request capture permission, tab isolation, pause, search, copy, and redaction behavior.
+For extension UI changes, also load `extension/` in Chrome and smoke-test parameter editing plus Request capture keyword filtering, permission, tab isolation, pause, search, per-row URL copy, and redaction behavior.
 
 ## Release
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ParamEase",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "编辑当前标签页的 URL 查询参数，并在侧边栏抓取该标签页的 Fetch/XHR 接口请求。",
   "minimum_chrome_version": "127",
   "permissions": ["activeTab", "storage", "sidePanel", "webRequest"],

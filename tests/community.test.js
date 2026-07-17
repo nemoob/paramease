@@ -25,7 +25,7 @@ test("README explains permissions, privacy, installation and testing", async () 
   for (const text of [
     "https://paramease.nemoob.cn",
     "https://github.com/nemoob/paramease",
-    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.0.zip",
+    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.1.zip",
     "npx skills add nemoob/paramease --skill install-paramease -g",
   ]) {
     assert.match(readme, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
@@ -42,12 +42,35 @@ test("README explains permissions, privacy, installation and testing", async () 
     "session",
     "sanitized cURL",
     "response bodies",
-    "paramease-v0.4.0.zip",
+    "paramease-v0.4.1.zip",
   ]) {
     assert.match(readme, new RegExp(text, "i"));
   }
   assert.match(readme, /bash\/zsh/);
   assert.match(readme, /Windows `cmd\.exe`/);
+});
+
+test("v0.4.1 docs explain filter-first request capture", async () => {
+  const [readme, usage, checklist, storeListing] = await Promise.all([
+    readFile("README.md", "utf8"),
+    readFile("docs/usage.zh-CN.md", "utf8"),
+    readFile("docs/release-checklist.md", "utf8"),
+    readFile("docs/chrome-web-store-listing.zh-CN.md", "utf8"),
+  ]);
+
+  assert.match(readme, /Enter a URL keyword before starting capture/);
+  assert.match(readme, /Requests that do not match are not saved/);
+  assert.match(readme, /Each result row lets you copy its URL directly/);
+
+  for (const document of [usage, storeListing]) {
+    assert.match(document, /先填写 URL 关键词/);
+    assert.match(document, /未命中[^。；\n]*不保存/);
+    assert.match(document, /结果行[^。；\n]*直接复制 URL/);
+  }
+
+  assert.match(checklist, /Enter a URL keyword before capture/);
+  assert.match(checklist, /unmatched requests are not saved/);
+  assert.match(checklist, /copy a URL directly from every result row/);
 });
 
 test("release packaging includes the complete extension directory", async () => {

@@ -4,6 +4,7 @@
 - [ ] Run `npm run check`.
 - [ ] Load `extension/` unpacked in Chrome with no extension errors.
 - [ ] Complete the URL parsing, editing, duplicate-key, theme and restricted-page smoke tests.
+- [ ] Enter a URL keyword before capture, confirm unmatched requests are not saved, and copy a URL directly from every result row.
 - [ ] Verify request capture starts only from an explicit Start or Refresh and capture action.
 - [ ] Verify first-use optional HTTP/HTTPS permission denial and approval, same-origin and cross-origin Fetch/XHR capture, and tab isolation.
 - [ ] Verify pause on side-panel close, session restore on reopen, search, selection, clear, copy URL, sanitized cURL, and interface-draft copy-only mode.
@@ -18,4 +19,4 @@
 - [ ] Push `main` and confirm CI succeeds.
 - [ ] Create and push a `v*` tag.
 - [ ] Download the GitHub Release ZIP and confirm `manifest.json` is at its root.
-- [ ] Confirm the v0.4.0 ZIP contains `background.js`, `request-capture.js`, `sidepanel.html`, `sidepanel.css`, and `sidepanel.js`.
+- [ ] Confirm the v0.4.1 ZIP contains `background.js`, `request-capture.js`, `sidepanel.html`, `sidepanel.css`, and `sidepanel.js`.

@@ -45,11 +45,14 @@ test("site pages contain the required product, install and privacy content", asy
   assert.match(home, /接口抓取/);
   assert.match(home, /Fetch\/XHR/);
   assert.match(home, /侧边栏/);
+  assert.match(home, /先填写 URL 关键词/);
+  assert.match(home, /未命中[^。]*不保存/);
+  assert.match(home, /结果行[^。]*直接复制 URL/);
   assert.doesNotMatch(home, /只做 URL 参数/);
   assert.match(home, /install\.html/);
-  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.4\.0\.zip/);
-  assert.match(install, /paramease-v0\.4\.0\.zip/);
-  assert.match(install, /直接下载 v0\.4\.0/);
+  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.4\.1\.zip/);
+  assert.match(install, /paramease-v0\.4\.1\.zip/);
+  assert.match(install, /直接下载 v0\.4\.1/);
   assert.match(install, /chrome:\/\/extensions/);
   assert.match(install, /加载已解压的扩展程序/);
   assert.match(privacy, /不收集/);
@@ -58,6 +61,8 @@ test("site pages contain the required product, install and privacy content", asy
   for (const text of ["可选网站访问权限", "当前标签页", "会话", "敏感", "不读取响应正文"]) {
     assert.match(privacy, new RegExp(text));
   }
+  assert.match(privacy, /先填写 URL 关键词/);
+  assert.match(privacy, /未命中[^。]*不保存/);
   assert.match(privacy, /接口草稿[^。]*完整 URL[^。]*chrome\.storage\.session/);
   assert.match(privacy, /退出接口草稿[^。]*浏览器会话结束[^。]*删除/);
 });
