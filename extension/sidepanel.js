@@ -75,27 +75,46 @@ function requestStatus(record) {
   return "进行中";
 }
 
+function requestStatusBadge(record) {
+  if (record.error) return { label: "失败", kind: "error" };
+  if (!Number.isFinite(record.statusCode)) return { label: "进行中", kind: "pending" };
+  const group = Math.floor(record.statusCode / 100);
+  if (group === 2) return { label: String(record.statusCode), kind: "success" };
+  if (group === 3) return { label: String(record.statusCode), kind: "redirect" };
+  return { label: String(record.statusCode), kind: "error" };
+}
+
 function renderRequestList({ focusRequestId = null } = {}) {
   const records = visibleRecords();
   const focusTargets = new Map();
   const rows = records.map((record) => {
     const row = element("div", "request-row");
+    const isSelected = record.requestId === state.selectedRequestId;
+    const statusBadge = requestStatusBadge(record);
     row.dataset.requestId = record.requestId;
-    row.setAttribute("aria-selected", String(record.requestId === state.selectedRequestId));
+    row.dataset.selected = String(isSelected);
     const main = element("button", "request-row-main");
     main.type = "button";
     main.dataset.requestId = record.requestId;
+    main.setAttribute("aria-pressed", String(isSelected));
     main.setAttribute("aria-label", `${record.method} ${requestStatus(record)} ${record.url}`);
+    const method = element("span", "request-method-badge", record.method);
+    method.dataset.method = record.method.toLocaleLowerCase();
+    const status = element("span", "request-status-badge", statusBadge.label);
+    status.dataset.status = statusBadge.kind;
+    const path = element("span", "request-row-path", record.path || record.url);
+    path.title = record.path || record.url;
     main.append(
-      element("strong", "request-row-method", `${record.method} · ${requestStatus(record)}`),
-      element("span", "request-row-path", record.path || record.url),
+      method,
+      status,
+      path,
       element("span", "request-row-meta", `${record.domain || ""}${record.duration === null ? "" : ` · ${record.duration} ms`}`),
     );
     main.addEventListener("click", () => {
       state.selectedRequestId = record.requestId;
       render({ focusRequestId: record.requestId });
     });
-    const copy = element("button", "request-row-copy", "复制");
+    const copy = element("button", "request-row-copy", "复制 URL");
     copy.type = "button";
     copy.dataset.requestId = record.requestId;
     copy.setAttribute("aria-label", `复制 ${record.path || record.url} 的 URL`);

@@ -22,8 +22,29 @@ test("side panel exposes capture controls and no remote assets", async () => {
   assert.match(html, /aria-live=["']polite["']/);
   assert.match(html, /复制 cURL \(bash\/zsh\)/);
   assert.match(html, /option value=["']3xx["']/);
+  for (const className of ["capture-setup", "capture-filter-field", "results-header"]) {
+    assert.match(html, new RegExp(`class=["'][^"']*\\b${className}\\b`));
+  }
+  assert.match(html, /<header class=["']panel-header["'][\s\S]*id=["']open-parameter-tool["'][\s\S]*<\/header>/);
+  assert.match(html, />抓取范围</);
+  assert.match(html, />抓取结果</);
   assert.doesNotMatch(html, /https?:\/\//);
-  assert.match(css, /@media\s*\(max-width:/);
+  assert.match(css, /\.capture-setup\s*\{[^}]*background:\s*var\(--surface\)[^}]*border-radius:\s*var\(--card-radius\)[^}]*box-shadow:/s);
+  assert.match(css, /\.request-row-main\s*\{/);
+  assert.match(css, /\.request-row-copy\s*\{/);
+  assert.match(css, /\.request-method-badge\s*\{/);
+  assert.match(css, /\.request-status-badge\s*\{/);
+  assert.match(css, /\.request-row\[data-selected=["']true["']\]/);
+  assert.match(css, /\.request-row-path\s*\{[^}]*white-space:\s*nowrap[^}]*text-overflow:\s*ellipsis/s);
+  assert.match(css, /\.notice\[data-kind=["']info["']\]/);
+  assert.match(css, /\.notice\[data-kind=["']error["']\]/);
+  assert.match(css, /button,\s*input,\s*select\s*\{[^}]*min-height:\s*(?:42|4[3-9])px/s);
+  assert.match(css, /@media\s*\(max-width:\s*420px\)/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.doesNotMatch(script, /aria-selected/);
+  assert.match(script, /row\.dataset\.selected\s*=/);
+  assert.match(script, /main\.setAttribute\(["']aria-pressed["']/);
   assert.doesNotMatch(script, /fetch\(|XMLHttpRequest|WebSocket/);
   assert.doesNotMatch(script, /innerHTML/);
 });
@@ -433,6 +454,12 @@ test("copies a result URL without changing the selected request", async (t) => {
   assert.equal(olderCopy?.tagName, "BUTTON");
   assert.notEqual(selectedCopy, olderCopy);
   assert.equal(selectedMain.children.some(({ tagName }) => tagName === "BUTTON"), false);
+  assert.equal(selectedRow.dataset.selected, "true");
+  assert.equal(selectedMain.attributes.get("aria-pressed"), "true");
+  assert.equal(olderRow.dataset.selected, "false");
+  assert.equal(childWithClass(olderRow, "request-row-main").attributes.get("aria-pressed"), "false");
+  assert.ok(childWithClass(selectedMain, "request-method-badge"));
+  assert.ok(childWithClass(selectedMain, "request-status-badge"));
   assert.match(olderCopy.attributes.get("aria-label"), /复制.*\/list\?page=1/);
 
   await selectedMain.dispatch("click");
@@ -484,11 +511,10 @@ test("capture status announces omitted records", async (t) => {
 
 test("side panel keeps content and notice in stable grid areas", async () => {
   const css = await readFile("extension/sidepanel.css", "utf8");
-  assert.match(css, /\.panel \{[^}]*grid-template-areas:\s*"header"\s*"nav"\s*"toolbar"\s*"permission"\s*"content"\s*"notice";/s);
+  assert.match(css, /\.panel \{[^}]*grid-template-areas:\s*"header"\s*"setup"\s*"permission"\s*"content"\s*"notice";/s);
   for (const [selector, area] of [
     [".panel-header", "header"],
-    [".workspace-nav", "nav"],
-    [".capture-toolbar", "toolbar"],
+    [".capture-setup", "setup"],
     [".permission-state", "permission"],
     [".capture-content", "content"],
     [".notice", "notice"],
