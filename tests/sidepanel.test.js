@@ -139,6 +139,7 @@ class FakeElement {
 class FakeDocument {
   constructor() {
     this.activeElement = null;
+    this.documentElement = new FakeElement(this, "html");
     this.elements = Object.fromEntries(Object.entries(ELEMENT_TAGS).map(([id, tag]) => [
       id,
       new FakeElement(this, tag, id),
@@ -162,7 +163,7 @@ function createEvent() {
   const listeners = [];
   return {
     addListener(listener) { listeners.push(listener); },
-    async emit(value) { for (const listener of listeners) await listener(value); },
+    async emit(...args) { for (const listener of listeners) await listener(...args); },
   };
 }
 
@@ -174,6 +175,8 @@ let moduleSequence = 0;
 
 async function loadSidePanel({
   tab = { id: 7, url: "https://product.example/page" },
+  theme = "precision",
+  themeReadError = null,
   permissionGranted = true,
   requestGranted = true,
   clipboardError = null,
@@ -188,8 +191,11 @@ async function loadSidePanel({
   const sessionWrites = [];
   const popupOpens = [];
   const portMessages = [];
+  const storageChanges = createEvent();
   const port = { name: "capture-panel", onMessage: createEvent(), onDisconnect: createEvent(), postMessage(message) { portMessages.push(message); } };
-  const descriptors = new Map(["document", "window", "chrome", "navigator"].map((name) => [
+  const intervalCallbacks = new Map();
+  let nextIntervalId = 1;
+  const descriptors = new Map(["document", "window", "chrome", "navigator", "setInterval", "clearInterval"].map((name) => [
     name,
     Object.getOwnPropertyDescriptor(globalThis, name),
   ]));
@@ -209,6 +215,16 @@ async function loadSidePanel({
       configurable: true,
       value: { clipboard: { async writeText(value) { if (clipboardError) throw clipboardError; clipboardWrites.push(value); } } },
     },
+    setInterval: {
+      configurable: true,
+      value(callback, delay) {
+        assert.equal(delay, 20_000);
+        const intervalId = nextIntervalId++;
+        intervalCallbacks.set(intervalId, callback);
+        return intervalId;
+      },
+    },
+    clearInterval: { configurable: true, value(intervalId) { intervalCallbacks.delete(intervalId); } },
     chrome: {
       configurable: true,
       value: {
@@ -228,7 +244,17 @@ async function loadSidePanel({
             return { ok: true, state: captureState };
           },
         },
-        storage: { session: { async set(value) { sessionWrites.push(value); } } },
+        storage: {
+          local: {
+            async get(key) {
+              assert.equal(key, "theme");
+              if (themeReadError) throw themeReadError;
+              return { theme };
+            },
+          },
+          onChanged: storageChanges,
+          session: { async set(value) { sessionWrites.push(value); } },
+        },
         tabs: {
           async query() { return tab ? [tab] : []; },
           async reload(tabId) { tabReloads.push(tabId); },
@@ -253,7 +279,8 @@ async function loadSidePanel({
   return {
     clipboardWrites, document, elements: document.elements, permissionChecks,
     permissionRequests, popupOpens, port, portMessages, restore, sentMessages,
-    sessionWrites, tabReloads,
+    intervalCallbacks, sessionWrites, storageChanges, tabReloads,
+    runIntervals() { for (const callback of intervalCallbacks.values()) callback(); },
     async emitState(capture) {
       captureState = capture;
       await port.onMessage.emit({ type: "capture:state", state: capture });
@@ -299,6 +326,30 @@ const older = {
   error: "",
 };
 
+test("side panel initializes the stored Aurora theme", async (t) => {
+  const env = await loadSidePanel({ theme: "aurora" });
+  t.after(env.restore);
+  assert.equal(env.document.documentElement.dataset.theme, "aurora");
+});
+
+test("side panel applies live local Command theme changes", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  await env.storageChanges.emit({ theme: { oldValue: "precision", newValue: "command" } }, "local");
+  assert.equal(env.document.documentElement.dataset.theme, "command");
+});
+
+test("side panel falls back to Precision for invalid or failed theme reads", async (t) => {
+  const invalid = await loadSidePanel({ theme: "unknown" });
+  t.after(invalid.restore);
+  assert.equal(invalid.document.documentElement.dataset.theme, "precision");
+  invalid.restore();
+
+  const failed = await loadSidePanel({ themeReadError: new Error("storage unavailable") });
+  t.after(failed.restore);
+  assert.equal(failed.document.documentElement.dataset.theme, "precision");
+});
+
 test("blank filter disables capture and click handlers do not request permission", async (t) => {
   const env = await loadSidePanel({ permissionGranted: false });
   t.after(env.restore);
@@ -327,6 +378,23 @@ test("start requests optional origins only from its click and sends a trimmed fi
   await env.elements["start-capture"].dispatch("click");
   assert.deepEqual(env.permissionRequests, [{ origins: ["http://*/*", "https://*/*"] }]);
   assert.deepEqual(env.sentMessages.at(-1), { type: "capture:start", tabId: 7, urlFilter: "/api/order" });
+});
+
+test("running capture keeps its dynamic listeners alive and pause stops the heartbeat", async (t) => {
+  const env = await loadSidePanel();
+  t.after(env.restore);
+  env.elements["capture-filter"].value = "/api/order";
+  await env.elements["capture-filter"].dispatch("input");
+
+  await env.elements["start-capture"].dispatch("click");
+  assert.equal(env.intervalCallbacks.size, 1);
+  assert.deepEqual(env.portMessages.at(-1), { type: "capture:heartbeat", tabId: 7 });
+  const messagesBeforeTick = env.portMessages.length;
+  env.runIntervals();
+  assert.equal(env.portMessages.length, messagesBeforeTick + 1);
+
+  await env.elements["pause-capture"].dispatch("click");
+  assert.equal(env.intervalCallbacks.size, 0);
 });
 
 test("denied permission leaves capture stopped", async (t) => {
@@ -441,7 +509,7 @@ test("renders, filters, copies, and hands selected URL to the popup", async (t) 
   assert.equal(env.clipboardWrites.length, writesBeforeDisabledCopy);
 });
 
-test("copies a result URL without changing the selected request", async (t) => {
+test("copies a result URL without changing selection and preserves the focused control role", async (t) => {
   const env = await loadSidePanel();
   t.after(env.restore);
   await env.emitState({ tabId: 7, running: true, startedAt: 1, records: [older, selected] });
@@ -476,7 +544,7 @@ test("copies a result URL without changing the selected request", async (t) => {
 
   olderCopy.focus();
   await env.emitState({ tabId: 7, running: true, startedAt: 1, records: [older, selected] });
-  assert.equal(env.document.activeElement.className, "request-row-main");
+  assert.equal(env.document.activeElement.className, "request-row-copy");
   assert.equal(env.document.activeElement.dataset.requestId, older.requestId);
 });
 

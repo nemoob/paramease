@@ -2,6 +2,40 @@ import { buildSanitizedCurl, matchesRequest } from "./request-capture.js";
 
 export const CAPTURE_ORIGINS = ["http://*/*", "https://*/*"];
 export const SUPPORTED_PROTOCOLS = new Set(["http:", "https:"]);
+const THEMES = new Set(["precision", "aurora", "command"]);
+const CAPTURE_HEARTBEAT_MS = 20_000;
+let capturePort = null;
+let heartbeatTimer = null;
+
+function syncCaptureHeartbeat() {
+  const active = state.connected && state.capture.running && capturePort;
+  if (!active) {
+    if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+    return;
+  }
+  if (heartbeatTimer !== null) return;
+  const sendHeartbeat = () => capturePort?.postMessage({ type: "capture:heartbeat", tabId: state.tabId });
+  sendHeartbeat();
+  heartbeatTimer = setInterval(sendHeartbeat, CAPTURE_HEARTBEAT_MS);
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = THEMES.has(theme) ? theme : "precision";
+}
+
+async function initializeTheme() {
+  try {
+    const { theme } = await chrome.storage.local.get("theme");
+    applyTheme(theme);
+  } catch {
+    applyTheme("precision");
+  }
+}
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "local" && changes.theme) applyTheme(changes.theme.newValue);
+});
 
 export function captureElements(root = document) {
   return Object.fromEntries([
@@ -84,7 +118,7 @@ function requestStatusBadge(record) {
   return { label: String(record.statusCode), kind: "error" };
 }
 
-function renderRequestList({ focusRequestId = null } = {}) {
+function renderRequestList({ focusRequestId = null, focusRole = "main" } = {}) {
   const records = visibleRecords();
   const focusTargets = new Map();
   const rows = records.map((record) => {
@@ -96,6 +130,7 @@ function renderRequestList({ focusRequestId = null } = {}) {
     const main = element("button", "request-row-main");
     main.type = "button";
     main.dataset.requestId = record.requestId;
+    main.dataset.focusRole = "main";
     main.setAttribute("aria-pressed", String(isSelected));
     main.setAttribute("aria-label", `${record.method} ${requestStatus(record)} ${record.url}`);
     const method = element("span", "request-method-badge", record.method);
@@ -117,13 +152,15 @@ function renderRequestList({ focusRequestId = null } = {}) {
     const copy = element("button", "request-row-copy", "复制 URL");
     copy.type = "button";
     copy.dataset.requestId = record.requestId;
+    copy.dataset.focusRole = "copy";
     copy.setAttribute("aria-label", `复制 ${record.path || record.url} 的 URL`);
     copy.addEventListener("click", () => copyText(
       record.url,
       record.urlRedacted ? "URL 已复制，敏感参数已隐藏。" : "URL 已复制，请确认敏感数据后再分享。",
     ));
     row.append(main, copy);
-    focusTargets.set(record.requestId, main);
+    focusTargets.set(`${record.requestId}:main`, main);
+    focusTargets.set(`${record.requestId}:copy`, copy);
     return row;
   });
   elements.requestList.replaceChildren(...rows);
@@ -137,7 +174,7 @@ function renderRequestList({ focusRequestId = null } = {}) {
       : "没有匹配的接口。";
   }
   if (focusRequestId) {
-    focusTargets.get(focusRequestId)?.focus();
+    focusTargets.get(`${focusRequestId}:${focusRole}`)?.focus();
   }
 }
 
@@ -238,6 +275,7 @@ async function sendCaptureMessage(type, payload = {}) {
   if (response.state) {
     state.capture = response.state;
     render();
+    syncCaptureHeartbeat();
   }
   return response;
 }
@@ -361,6 +399,7 @@ elements.openParameterTool.addEventListener("click", () => runAction(async () =>
 }));
 
 async function initializeSidePanel() {
+  await initializeTheme();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   state.tabId = tab?.id ?? null;
   state.capture = { tabId: state.tabId, running: false, startedAt: null, urlFilter: "", records: [] };
@@ -377,15 +416,22 @@ async function initializeSidePanel() {
   }
 
   const port = chrome.runtime.connect({ name: "capture-panel" });
+  capturePort = port;
   state.connected = true;
   port.onMessage.addListener((message) => {
     if (message?.type !== "capture:state" || message.state?.tabId !== state.tabId) return;
     state.capture = message.state;
-    render({ focusRequestId: document.activeElement?.dataset?.requestId || null });
+    render({
+      focusRequestId: document.activeElement?.dataset?.requestId || null,
+      focusRole: document.activeElement?.dataset?.focusRole || "main",
+    });
+    syncCaptureHeartbeat();
   });
   port.onDisconnect.addListener(() => {
     state.connected = false;
     state.capture = { ...state.capture, running: false };
+    capturePort = null;
+    syncCaptureHeartbeat();
     render();
     setNotice("抓取连接已断开；请重新打开接口抓取面板后继续。", "error");
   });

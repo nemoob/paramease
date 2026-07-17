@@ -34,7 +34,7 @@
       <ul>
         <li>首次开始时，Chrome 会询问可选网站访问权限（HTTP/HTTPS）；该权限不会在安装时直接获取，拒绝后不会开始抓取。</li>
         <li>记录内容包括方法、URL、状态、耗时、Query、请求头，以及 Chrome 能提供的请求体。</li>
-        <li>每条结果行可直接复制 URL；只有用户点击该行的“复制 URL”按钮后，所选 URL 才会写入系统剪贴板。</li>
+        <li>结果行和请求详情均提供“复制 URL”按钮；只有用户点击“复制 URL”按钮后，所选 URL 才会写入系统剪贴板。</li>
         <li>ParamEase 不读取响应正文，也不抓取图片、脚本、样式、媒体或 WebSocket 帧。</li>
         <li>敏感请求头和结构化字段会在显示和复制前脱敏；sanitized cURL 会省略认证信息，使用 bash/zsh 引号规则且不适用于 Windows <code>cmd.exe</code>，不能保证完整重放已登录请求。</li>
         <li>只有用户点击“编辑参数”时，所选请求的完整 URL 才会作为接口草稿写入 <code>chrome.storage.session</code>，供参数弹窗读取。</li>

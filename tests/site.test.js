@@ -63,8 +63,9 @@ test("site pages contain the required product, install and privacy content", asy
   }
   assert.match(privacy, /先填写 URL 关键词/);
   assert.match(privacy, /未命中[^。]*不保存/);
-  assert.match(privacy, /每条结果行[^。]*直接复制 URL/);
-  assert.match(privacy, /只有用户点击[^。]*复制 URL[^。]*系统剪贴板/);
+  assert.match(privacy, /结果行[^。]*请求详情[^。]*复制 URL/);
+  assert.match(privacy, /只有用户点击“复制 URL”按钮后[^。]*系统剪贴板/);
+  assert.doesNotMatch(privacy, /该行的“复制 URL”按钮/);
   assert.match(privacy, /接口草稿[^。]*完整 URL[^。]*chrome\.storage\.session/);
   assert.match(privacy, /退出接口草稿[^。]*浏览器会话结束[^。]*删除/);
 });

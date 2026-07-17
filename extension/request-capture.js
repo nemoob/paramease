@@ -9,6 +9,11 @@ const OMITTED_BODY = "[请求体过大，内容已省略]";
 const CURL_HEADER_ALLOWLIST = new Set(["accept", "content-type"]);
 const MAX_REDACTION_DEPTH = 20;
 const MAX_JSON_STRING_LAYERS = 20;
+const ENCODED_REDACTED_VALUE = encodeURIComponent(REDACTED_VALUE);
+
+function isSensitiveName(value) {
+  return SENSITIVE_NAME.test(String(value).trim());
+}
 
 export function normalizeUrlFilter(value) {
   return String(value ?? "").trim();
@@ -24,6 +29,118 @@ function shellQuote(value) {
   return `'${String(value).replaceAll("'", `'"'"'`)}'`;
 }
 
+function urlLikeKind(value) {
+  if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return "absolute";
+  if (value.startsWith("//")) return "protocol-relative";
+  if (value.startsWith("?")) return "query-relative";
+  if (/^(?:\.{0,2}\/|[^\s?#]+\?)[^\s]*$/.test(value) && value.includes("?")) return "relative";
+  return null;
+}
+
+function sanitizeQueryLike(value, depth) {
+  const prefix = value.startsWith("?") ? "?" : "";
+  const queryText = prefix ? value.slice(1) : value;
+  if (!queryText.includes("=")) {
+    return { value, redacted: false };
+  }
+
+  const entries = Array.from(new URLSearchParams(queryText).entries());
+  if (entries.length === 0) return { value, redacted: false };
+  let redacted = false;
+  const query = entries.map(([name, queryValue]) => {
+    if (isSensitiveName(name)) {
+      redacted = true;
+      return [name, REDACTED_VALUE];
+    }
+    const sanitized = sanitizeUrlLike(queryValue, depth + 1);
+    if (sanitized.redacted) redacted = true;
+    return [name, sanitized.value];
+  });
+  if (!redacted) return { value, redacted: false };
+
+  const sanitizedQuery = new URLSearchParams();
+  for (const [name, queryValue] of query) sanitizedQuery.append(name, queryValue);
+  return { value: `${prefix}${sanitizedQuery}`, redacted: true };
+}
+
+function sanitizeUrlLike(value, depth = 0) {
+  if (depth >= MAX_REDACTION_DEPTH || typeof value !== "string") {
+    return { value, redacted: false };
+  }
+
+  const trimmed = value.trim();
+  if (trimmed && trimmed !== value) {
+    const sanitized = sanitizeUrlLike(trimmed, depth + 1);
+    if (sanitized.redacted) {
+      const start = value.indexOf(trimmed);
+      return {
+        value: `${value.slice(0, start)}${sanitized.value}${value.slice(start + trimmed.length)}`,
+        redacted: true,
+      };
+    }
+  }
+
+  const kind = urlLikeKind(value);
+  if (!kind) {
+    const query = sanitizeQueryLike(value, depth);
+    if (query.redacted) return query;
+    try {
+      const decoded = decodeURIComponent(value);
+      if (decoded === value) return { value, redacted: false };
+      const sanitized = urlLikeKind(decoded)
+        ? sanitizeUrlLike(decoded, depth + 1)
+        : sanitizeQueryLike(decoded, depth + 1);
+      return sanitized.redacted
+        ? { value: encodeURIComponent(sanitized.value), redacted: true }
+        : { value, redacted: false };
+    } catch {
+      return { value, redacted: false };
+    }
+  }
+
+  const base = "https://paramease.invalid";
+  let parsed;
+  try {
+    parsed = new URL(kind === "protocol-relative" ? `https:${value}` : value, base);
+  } catch {
+    return { value, redacted: false };
+  }
+
+  let redacted = false;
+  if (kind !== "relative" && (parsed.username || parsed.password)) {
+    parsed.username = "";
+    parsed.password = "";
+    redacted = true;
+  }
+
+  const query = Array.from(parsed.searchParams.entries()).map(([name, queryValue]) => {
+    if (isSensitiveName(name)) {
+      redacted = true;
+      return [name, REDACTED_VALUE];
+    }
+    const sanitized = sanitizeUrlLike(queryValue, depth + 1);
+    if (sanitized.redacted) redacted = true;
+    return [name, sanitized.value];
+  });
+  if (parsed.hash) {
+    const sanitized = sanitizeUrlLike(parsed.hash.slice(1), depth + 1);
+    if (sanitized.redacted) {
+      parsed.hash = `#${sanitized.value}`;
+      redacted = true;
+    }
+  }
+  if (redacted) {
+    parsed.search = "";
+    for (const [name, queryValue] of query) parsed.searchParams.append(name, queryValue);
+  }
+
+  if (!redacted) return { value, redacted: false };
+  if (kind === "absolute") return { value: parsed.href, redacted: true };
+  if (kind === "protocol-relative") return { value: `//${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`, redacted: true };
+  if (kind === "query-relative") return { value: `${parsed.search}${parsed.hash}`, redacted: true };
+  return { value: `${parsed.pathname}${parsed.search}${parsed.hash}`, redacted: true };
+}
+
 function redactValues(value, depth = 0) {
   if (depth >= MAX_REDACTION_DEPTH) {
     return REDACTED_VALUE;
@@ -34,7 +151,7 @@ function redactValues(value, depth = 0) {
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.entries(value).map(([name, nestedValue]) => [
       name,
-      SENSITIVE_NAME.test(name) ? REDACTED_VALUE : redactValues(nestedValue, depth + 1),
+      isSensitiveName(name) ? REDACTED_VALUE : redactValues(nestedValue, depth + 1),
     ]));
   }
   if (typeof value === "string") {
@@ -56,6 +173,7 @@ function redactValues(value, depth = 0) {
       }
       if (typeof parsed !== "string") break;
     }
+    return sanitizeUrlLike(value, depth + 1).value;
   }
   return value;
 }
@@ -116,7 +234,7 @@ function decodeFormData(formData) {
     const originalValues = formData[name];
     if (name.length > MAX_BODY_BYTES) return omittedBody("form");
     let safeValues = REDACTED_VALUE;
-    if (!SENSITIVE_NAME.test(name)) {
+    if (!isSensitiveName(name)) {
       safeValues = [];
       const values = Array.isArray(originalValues) ? originalValues : [originalValues];
       let valuesBytes = 2;
@@ -142,30 +260,15 @@ function decodeFormData(formData) {
 }
 
 function sanitizeRequestUrl(value) {
-  const parsed = new URL(value);
-  let redacted = Boolean(parsed.username || parsed.password);
-  parsed.username = "";
-  parsed.password = "";
-
-  const query = Array.from(parsed.searchParams.entries()).map(([name, queryValue]) => {
-    if (SENSITIVE_NAME.test(name)) {
-      redacted = true;
-      return [name, REDACTED_VALUE];
-    }
-    return [name, queryValue];
-  });
-  if (redacted && query.some(([name]) => SENSITIVE_NAME.test(name))) {
-    parsed.search = "";
-    for (const [name, queryValue] of query) {
-      parsed.searchParams.append(name, queryValue);
-    }
-  }
+  const sanitized = sanitizeUrlLike(value);
+  const parsed = new URL(sanitized.value);
+  const query = Array.from(parsed.searchParams.entries());
 
   return {
     url: parsed.href,
     path: `${parsed.pathname}${parsed.search}`,
     query,
-    redacted,
+    redacted: sanitized.redacted,
   };
 }
 
@@ -212,8 +315,11 @@ export function mergeRequestEvent(record, eventName, details) {
 
 export function sanitizeHeaders(headers) {
   return headers.map(({ name, value = "" }) => {
-    const redacted = SENSITIVE_NAME.test(name);
-    return { name, value: redacted ? REDACTED_VALUE : value, redacted };
+    if (isSensitiveName(name)) {
+      return { name, value: REDACTED_VALUE, redacted: true };
+    }
+    const sanitized = sanitizeUrlLike(value);
+    return { name, value: sanitized.value, redacted: sanitized.redacted };
   });
 }
 
@@ -244,10 +350,10 @@ export function buildSanitizedCurl(record) {
   const safeHeaders = headers.filter(({ name, redacted }) => (
     CURL_HEADER_ALLOWLIST.has(name.toLocaleLowerCase())
     && !redacted
-    && !SENSITIVE_NAME.test(name)
+    && !isSensitiveName(name)
   ));
   const omittedHeaders = headers.length !== safeHeaders.length;
-  const redactedHeaders = headers.some(({ name, redacted }) => redacted || SENSITIVE_NAME.test(name));
+  const redactedHeaders = headers.some(({ name, redacted }) => redacted || isSensitiveName(name));
   const body = record.requestBody;
   const omittedRawBody = Boolean(body?.unsafeRaw);
   const sanitizedUrl = sanitizeRequestUrl(record.url);
@@ -263,7 +369,8 @@ export function buildSanitizedCurl(record) {
   return {
     command: parts.join(" "),
     redacted: Boolean(record.urlRedacted) || sanitizedUrl.redacted
-      || redactedHeaders || Boolean(body?.text?.includes(REDACTED_VALUE)),
+      || redactedHeaders || Boolean(body?.text?.includes(REDACTED_VALUE))
+      || Boolean(body?.text?.includes(ENCODED_REDACTED_VALUE)),
     omittedHeaders,
     omittedRawBody,
   };

@@ -149,6 +149,122 @@ test("sanitizes URL credentials and sensitive query values before capture", () =
   assert.equal(curl.redacted, true);
 });
 
+test("sanitizes sensitive query values inside absolute and relative URL parameters", () => {
+  const secrets = ["nested-url-secret", "relative-url-secret"];
+  const record = createRequestRecord({
+    requestId: "nested-url", tabId: 7, method: "GET",
+    url: "https://api.example.com/login?next=https%3A%2F%2Fexample.test%2Fcallback%3Faccess_token%3Dnested-url-secret&return_to=%2Fcallback%3Faccess_token%3Drelative-url-secret&safe=visible",
+    timeStamp: 1,
+  });
+
+  for (const output of [record.url, record.path, JSON.stringify(record.query)]) {
+    for (const secret of secrets) assert.doesNotMatch(output, new RegExp(secret));
+  }
+  assert.equal(new URL(record.url).searchParams.get("safe"), "visible");
+  assert.equal(record.urlRedacted, true);
+
+  const curl = buildSanitizedCurl(record);
+  for (const secret of secrets) assert.doesNotMatch(curl.command, new RegExp(secret));
+  assert.equal(curl.redacted, true);
+});
+
+test("sanitizes OAuth values in URL fragments and query-only relative references", () => {
+  const secrets = ["fragment-secret", "relative-query-secret", "top-level-fragment-secret"];
+  const nested = encodeURIComponent("https://example.test/callback#access_token=fragment-secret&safe=visible");
+  const relative = encodeURIComponent("?access_token=relative-query-secret&safe=visible");
+  const record = createRequestRecord({
+    requestId: "fragment-url", tabId: 7, method: "GET",
+    url: `https://api.example.com/login?next=${nested}&return_to=${relative}`,
+    timeStamp: 1,
+  });
+
+  for (const output of [record.url, record.path, JSON.stringify(record.query), buildSanitizedCurl(record).command]) {
+    for (const secret of secrets) assert.doesNotMatch(output, new RegExp(secret));
+  }
+  assert.equal(record.urlRedacted, true);
+  assert.equal(buildSanitizedCurl(record).redacted, true);
+
+  const topLevel = createRequestRecord({
+    requestId: "top-fragment", tabId: 7, method: "GET",
+    url: "https://api.example.com/callback#access_token=top-level-fragment-secret&safe=visible",
+    timeStamp: 1,
+  });
+  assert.doesNotMatch(topLevel.url, /top-level-fragment-secret/);
+  assert.equal(topLevel.urlRedacted, true);
+});
+
+test("sanitizes nested URL secrets in JSON and percent-encoded JSON string values", () => {
+  const directSecret = "nested-body-secret";
+  const encodedSecret = "encoded-body-secret";
+  const encodedCallback = encodeURIComponent(`https://example.test/callback?access_token=${encodedSecret}&safe=visible`);
+  const raw = new TextEncoder().encode(JSON.stringify({
+    callback: `https://example.test/callback?access_token=${directSecret}&safe=visible`,
+    encodedCallback,
+    label: "keep this literal value",
+  })).buffer;
+
+  const body = decodeRequestBody({ raw: [{ bytes: raw }] });
+
+  assert.equal(body.kind, "json");
+  assert.doesNotMatch(body.text, new RegExp(`${directSecret}|${encodedSecret}`));
+  assert.match(body.text, /keep this literal value/);
+  const record = {
+    ...createRequestRecord({ requestId: "nested-body", tabId: 7, method: "POST", url: "https://api.example.com", timeStamp: 1 }),
+    requestBody: body,
+  };
+  const curl = buildSanitizedCurl(record);
+  assert.doesNotMatch(curl.command, new RegExp(`${directSecret}|${encodedSecret}`));
+  assert.equal(curl.redacted, true);
+});
+
+test("sanitizes query-string values nested in JSON fields", () => {
+  const directSecret = "query-body-secret";
+  const encodedSecret = "encoded-query-body-secret";
+  const paddedSecret = "padded-query-secret";
+  const spacedValueSecret = "spaced-value-secret";
+  const raw = new TextEncoder().encode(JSON.stringify({
+    payload: `access_token=${directSecret}&safe=visible`,
+    encodedPayload: encodeURIComponent(`access_token=${encodedSecret}&safe=visible`),
+    paddedPayload: `  access_token=${paddedSecret}&safe=visible  `,
+    spacedValuePayload: `safe=hello world&access_token=${spacedValueSecret}`,
+    label: "keep this literal value",
+  })).buffer;
+
+  const body = decodeRequestBody({ raw: [{ bytes: raw }] });
+  const record = {
+    ...createRequestRecord({ requestId: "query-body", tabId: 7, method: "POST", url: "https://api.example.com", timeStamp: 1 }),
+    requestBody: body,
+  };
+  const curl = buildSanitizedCurl(record);
+
+  assert.doesNotMatch(body.text, new RegExp(`${directSecret}|${encodedSecret}|${paddedSecret}|${spacedValueSecret}`));
+  assert.match(body.text, /keep this literal value/);
+  assert.doesNotMatch(curl.command, new RegExp(`${directSecret}|${encodedSecret}|${paddedSecret}|${spacedValueSecret}`));
+  assert.equal(curl.redacted, true);
+});
+
+test("sanitizes URL secrets in non-sensitive headers and marks the displayed value redacted", () => {
+  const [referer, paddedReferer] = sanitizeHeaders([
+    { name: "Referer", value: "https://app.test/page?access_token=referer-secret&safe=visible" },
+    { name: "X-Callback", value: "  https://app.test/page?access_token=padded-header-secret&safe=visible  " },
+  ]);
+
+  assert.equal(referer.name, "Referer");
+  assert.equal(referer.redacted, true);
+  assert.doesNotMatch(referer.value, /referer-secret/);
+  assert.equal(new URL(referer.value).searchParams.get("safe"), "visible");
+  assert.equal(paddedReferer.redacted, true);
+  assert.doesNotMatch(paddedReferer.value, /padded-header-secret/);
+
+  const record = {
+    ...createRequestRecord({ requestId: "nested-header", tabId: 7, method: "GET", url: "https://api.example.com", timeStamp: 1 }),
+    requestHeaders: [referer],
+  };
+  const curl = buildSanitizedCurl(record);
+  assert.doesNotMatch(curl.command, /referer-secret/);
+  assert.equal(curl.redacted, true);
+});
+
 test("redacts nested JSON and truncates large raw bodies", () => {
   const bytes = new TextEncoder().encode(JSON.stringify({
     keyword: "中剧", account: { password: "secret", token: "abc", credential: "cred", jwt: "signed" },
@@ -246,7 +362,7 @@ test("cURL keeps only explicitly safe headers case-insensitively", () => {
   assert.match(result.command, /aCcEpT: application\/json/);
   assert.match(result.command, /CONTENT-TYPE: application\/json/);
   assert.doesNotMatch(result.command, /Referer|leaked-secret|Origin|Host|Content-Length|User-Agent|Sec-Fetch/i);
-  assert.equal(result.redacted, false);
+  assert.equal(result.redacted, true);
   assert.equal(result.omittedHeaders, true);
 });
 

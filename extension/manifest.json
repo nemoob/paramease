@@ -10,9 +10,6 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "side_panel": {
-    "default_path": "sidepanel.html"
-  },
   "action": {
     "default_title": "Open ParamEase",
     "default_popup": "popup.html",

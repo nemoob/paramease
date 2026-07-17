@@ -14,6 +14,7 @@ const stateLoads = new Map();
 const tabTransitions = new Map();
 const removedTabs = new Set();
 const tabGenerations = new Map();
+const requestListeners = new Map();
 let storageTransition = Promise.resolve();
 const storageKey = (tabId) => `capture:${tabId}`;
 const emptyState = (tabId) => ({
@@ -24,7 +25,7 @@ const emptyState = (tabId) => ({
   omittedRecords: 0,
   records: [],
 });
-const REQUEST_FILTER = { urls: ["<all_urls>"], types: ["xmlhttprequest"] };
+const requestFilter = (tabId) => ({ tabId, urls: ["<all_urls>"], types: ["xmlhttprequest"] });
 
 function normalizeState(state, tabId) {
   const urlFilter = normalizeUrlFilter(state?.urlFilter);
@@ -175,8 +176,39 @@ function handleError(details) {
   return mergeEvent(details, "error");
 }
 
+function enableRequestListeners(tabId) {
+  if (requestListeners.has(tabId)) return;
+  const afterLoad = (handler) => async (details) => {
+    await loadState(tabId);
+    return handler(details);
+  };
+  const listeners = {
+    before: afterLoad(handleBeforeRequest),
+    headers: afterLoad(handleBeforeSendHeaders),
+    completed: afterLoad(handleCompleted),
+    error: afterLoad(handleError),
+  };
+  const filter = requestFilter(tabId);
+  chrome.webRequest.onBeforeRequest.addListener(listeners.before, filter, ["requestBody"]);
+  chrome.webRequest.onBeforeSendHeaders.addListener(listeners.headers, filter, ["requestHeaders", "extraHeaders"]);
+  chrome.webRequest.onCompleted.addListener(listeners.completed, filter);
+  chrome.webRequest.onErrorOccurred.addListener(listeners.error, filter);
+  requestListeners.set(tabId, listeners);
+}
+
+function disableRequestListeners(tabId) {
+  const listeners = requestListeners.get(tabId);
+  if (!listeners) return;
+  chrome.webRequest.onBeforeRequest.removeListener(listeners.before);
+  chrome.webRequest.onBeforeSendHeaders.removeListener(listeners.headers);
+  chrome.webRequest.onCompleted.removeListener(listeners.completed);
+  chrome.webRequest.onErrorOccurred.removeListener(listeners.error);
+  requestListeners.delete(tabId);
+}
+
 async function handleMessage(message) {
   if (message?.type === "capture:open-panel") {
+    await chrome.sidePanel.setOptions({ tabId: message.tabId, path: "sidepanel.html", enabled: true });
     await chrome.sidePanel.open({ tabId: message.tabId });
     return { ok: true };
   }
@@ -192,13 +224,15 @@ async function handleMessage(message) {
     const state = await enqueueTabTransition(message.tabId, async () => {
       const reset = removedTabs.delete(message.tabId);
       const current = reset ? emptyState(message.tabId) : await loadState(message.tabId);
-      return updateState(message.tabId, (latest) => ({
+      const state = await updateState(message.tabId, (latest) => ({
         ...latest,
         running: true,
         startedAt: Date.now(),
         urlFilter,
         ...(latest.urlFilter === urlFilter ? {} : { omittedRecords: 0, records: [] }),
       }), current);
+      enableRequestListeners(message.tabId);
+      return state;
     });
     return { ok: true, state };
   }
@@ -215,9 +249,13 @@ async function handleMessage(message) {
     if (removedTabs.has(message.tabId)) {
       return emptyState(message.tabId);
     }
-    return updateState(message.tabId, (latest) => (message.type === "capture:pause"
+    const state = await updateState(message.tabId, (latest) => (message.type === "capture:pause"
       ? { ...latest, running: false }
       : { ...latest, omittedRecords: 0, records: [] }), current);
+    if (message.type === "capture:pause") {
+      disableRequestListeners(message.tabId);
+    }
+    return state;
   });
   return { ok: true, state };
 }
@@ -297,6 +335,7 @@ chrome.runtime.onConnect.addListener((port) => {
         return;
       }
       await updateState(tabId, (latest) => ({ ...latest, running: false }), state);
+      disableRequestListeners(tabId);
     });
   });
 });
@@ -304,6 +343,7 @@ chrome.runtime.onConnect.addListener((port) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   removedTabs.add(tabId);
   tabGenerations.set(tabId, tabGeneration(tabId) + 1);
+  disableRequestListeners(tabId);
   return enqueueTabTransition(tabId, async () => {
     states.delete(tabId);
     ports.delete(tabId);
@@ -311,7 +351,13 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   });
 });
 
-chrome.webRequest.onBeforeRequest.addListener(handleBeforeRequest, REQUEST_FILTER, ["requestBody"]);
-chrome.webRequest.onBeforeSendHeaders.addListener(handleBeforeSendHeaders, REQUEST_FILTER, ["requestHeaders", "extraHeaders"]);
-chrome.webRequest.onCompleted.addListener(handleCompleted, REQUEST_FILTER);
-chrome.webRequest.onErrorOccurred.addListener(handleError, REQUEST_FILTER);
+void enqueueStorageTransition(async () => {
+  const stored = await chrome.storage.session.get(null);
+  for (const [key, storedState] of Object.entries(stored)) {
+    if (!key.startsWith("capture:")) continue;
+    const tabId = Number(key.slice("capture:".length));
+    if (!Number.isInteger(tabId)) continue;
+    const state = normalizeState(storedState, tabId);
+    if (state.running) enableRequestListeners(tabId);
+  }
+});

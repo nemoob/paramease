@@ -19,7 +19,7 @@ test("manifest uses MV3 and only the approved permissions", async () => {
   assert.deepEqual(manifest.permissions, ["activeTab", "storage", "sidePanel", "webRequest"]);
   assert.deepEqual(manifest.optional_host_permissions, ["http://*/*", "https://*/*"]);
   assert.deepEqual(manifest.background, { service_worker: "background.js", type: "module" });
-  assert.deepEqual(manifest.side_panel, { default_path: "sidepanel.html" });
+  assert.equal("side_panel" in manifest, false);
   assert.equal(manifest.action.default_popup, "popup.html");
   assert.equal(
     manifest.description,
