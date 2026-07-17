@@ -141,7 +141,7 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--accent) 48%, transparent);
   outline-offset: 2px;
   border-color: var(--accent);
 }
@@ -289,7 +289,7 @@ select:focus-visible {
 }
 
 .capture-filter-field input::placeholder,
-.search-wrap input::placeholder { color: var(--muted); opacity: .8; }
+.search-wrap input::placeholder { color: var(--muted); opacity: 1; }
 #capture-filter-help { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
 
 .capture-actions {
@@ -466,7 +466,7 @@ select:focus-visible {
 .detail-header { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 #request-detail-content { display: grid; gap: 10px; margin-top: 12px; }
 .detail-line { display: grid; grid-template-columns: minmax(84px, .34fr) minmax(0, 1fr); gap: 10px; }
-.detail-label { color: var(--muted); font-size: 11px; }
+.detail-label { min-width: 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .detail-value { min-width: 0; color: var(--detail-text); overflow-wrap: anywhere; }
 .detail-query,
 .detail-headers,

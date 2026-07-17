@@ -40,7 +40,9 @@ test("side panel exposes capture controls and no remote assets", async () => {
   assert.match(css, /\.notice\[data-kind=["']error["']\]/);
   assert.match(css, /button,\s*input,\s*select\s*\{[^}]*min-height:\s*(?:42|4[3-9])px/s);
   assert.match(css, /@media\s*\(max-width:\s*420px\)/);
-  assert.match(css, /:focus-visible/);
+  assert.match(css, /:focus-visible[\s\S]*?outline:\s*3px solid color-mix\(in srgb, var\(--accent\) (?:4[5-9]|[5-9]\d|100)%, transparent\)/);
+  assert.match(css, /\.capture-filter-field input::placeholder,[^}]*\.search-wrap input::placeholder\s*\{[^}]*color:\s*var\(--muted\)[^}]*opacity:\s*1\s*;/s);
+  assert.match(css, /\.detail-label\s*\{[^}]*min-width:\s*0[^}]*overflow-wrap:\s*anywhere/s);
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.doesNotMatch(script, /aria-selected/);
   assert.match(script, /row\.dataset\.selected\s*=/);
