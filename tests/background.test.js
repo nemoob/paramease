@@ -728,6 +728,6 @@ test("opens the panel for the requested tab and ignores unknown messages", async
   assert.deepEqual(await env.sendMessage({ type: "capture:open-panel", tabId: 7 }), { ok: true });
   assert.deepEqual(env.sidePanelOptions, [{ tabId: 7, path: "sidepanel.html", enabled: true }]);
   assert.deepEqual(env.sidePanelOpens, [{ tabId: 7 }]);
-  assert.deepEqual(env.sidePanelOperations.map(({ type }) => type), ["setOptions", "open"]);
+  assert.deepEqual(env.sidePanelOperations.map(({ type }) => type), ["open", "setOptions"]);
   assert.equal(await env.sendMessage({ type: "capture:unknown", tabId: 7 }), undefined);
 });
