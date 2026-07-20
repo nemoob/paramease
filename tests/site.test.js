@@ -50,9 +50,9 @@ test("site pages contain the required product, install and privacy content", asy
   assert.match(home, /结果行[^。]*直接复制 URL/);
   assert.doesNotMatch(home, /只做 URL 参数/);
   assert.match(home, /install\.html/);
-  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.4\.1\.zip/);
-  assert.match(install, /paramease-v0\.4\.1\.zip/);
-  assert.match(install, /直接下载 v0\.4\.1/);
+  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.4\.2\.zip/);
+  assert.match(install, /paramease-v0\.4\.2\.zip/);
+  assert.match(install, /直接下载 v0\.4\.2/);
   assert.match(install, /chrome:\/\/extensions/);
   assert.match(install, /加载已解压的扩展程序/);
   assert.match(privacy, /不收集/);

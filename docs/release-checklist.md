@@ -19,4 +19,4 @@
 - [ ] Push `main` and confirm CI succeeds.
 - [ ] Create and push a `v*` tag.
 - [ ] Download the GitHub Release ZIP and confirm `manifest.json` is at its root.
-- [ ] Confirm the v0.4.1 ZIP contains `background.js`, `request-capture.js`, `sidepanel.html`, `sidepanel.css`, and `sidepanel.js`.
+- [ ] Confirm the v0.4.2 ZIP contains `background.js`, `request-capture.js`, `sidepanel.html`, `sidepanel.css`, and `sidepanel.js`.

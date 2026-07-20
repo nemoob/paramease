@@ -58,9 +58,6 @@ async function loadBackground(initialSession = {}) {
   const session = structuredClone(initialSession);
   const sessionWrites = [];
   const sessionRemovals = [];
-  const sidePanelOpens = [];
-  const sidePanelOptions = [];
-  const sidePanelOperations = [];
   const tabReloads = [];
   const sessionGetGates = [];
   const sessionSetGates = [];
@@ -80,16 +77,6 @@ async function loadBackground(initialSession = {}) {
     tabs: {
       onRemoved: events.tabRemoved,
       async reload(tabId) { tabReloads.push(tabId); },
-    },
-    sidePanel: {
-      async setOptions(options) {
-        sidePanelOptions.push(options);
-        sidePanelOperations.push({ type: "setOptions", options });
-      },
-      async open(options) {
-        sidePanelOpens.push(options);
-        sidePanelOperations.push({ type: "open", options });
-      },
     },
     storage: {
       session: {
@@ -144,9 +131,6 @@ async function loadBackground(initialSession = {}) {
     session,
     sessionWrites,
     sessionRemovals,
-    sidePanelOpens,
-    sidePanelOptions,
-    sidePanelOperations,
     tabReloads,
     restore,
     blockNextSessionGet() {
@@ -722,12 +706,8 @@ test("startup restores listeners only for valid running stored tab states", asyn
   assert.deepEqual(env.session["capture:8"].records, []);
 });
 
-test("opens the panel for the requested tab and ignores unknown messages", async (t) => {
+test("ignores unknown messages", async (t) => {
   const env = await loadBackground();
   t.after(env.restore);
-  assert.deepEqual(await env.sendMessage({ type: "capture:open-panel", tabId: 7 }), { ok: true });
-  assert.deepEqual(env.sidePanelOptions, [{ tabId: 7, path: "sidepanel.html", enabled: true }]);
-  assert.deepEqual(env.sidePanelOpens, [{ tabId: 7 }]);
-  assert.deepEqual(env.sidePanelOperations.map(({ type }) => type), ["open", "setOptions"]);
   assert.equal(await env.sendMessage({ type: "capture:unknown", tabId: 7 }), undefined);
 });

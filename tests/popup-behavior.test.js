@@ -169,14 +169,15 @@ async function loadPopup({
   clipboardError = null,
   share = null,
   interfaceDraft = null,
-  sendMessageResponse = { ok: true },
-  sendMessageError = null,
+  preparePanelError = null,
+  openPanelError = null,
 }) {
   const document = new FakeDocument();
   const updates = [];
   const clipboardWrites = [];
   const sessionRemovals = [];
-  const sentMessages = [];
+  const sidePanelOptions = [];
+  const sidePanelOpens = [];
   const windowCloses = [];
   let queryIndex = 0;
   const globals = ["document", "window", "chrome", "navigator", "setInterval", "clearInterval"];
@@ -233,11 +234,14 @@ async function loadPopup({
             },
           },
         },
-        runtime: {
-          async sendMessage(message) {
-            sentMessages.push(message);
-            if (sendMessageError) throw sendMessageError;
-            return sendMessageResponse;
+        sidePanel: {
+          async setOptions(options) {
+            if (preparePanelError) throw preparePanelError;
+            sidePanelOptions.push(options);
+          },
+          async open(options) {
+            if (openPanelError) throw openPanelError;
+            sidePanelOpens.push(options);
           },
         },
         tabs: {
@@ -276,7 +280,8 @@ async function loadPopup({
     document,
     elements: document.elements,
     restore,
-    sentMessages,
+    sidePanelOpens,
+    sidePanelOptions,
     sessionRemovals,
     updates,
     windowCloses,
@@ -288,23 +293,36 @@ test("capture entry opens the side panel for the current tab", async (t) => {
   t.after(environment.restore);
 
   assert.equal(environment.elements["open-capture-button"].disabled, false);
+  assert.deepEqual(environment.sidePanelOptions, [{ tabId: 7, path: "sidepanel.html", enabled: true }]);
   await environment.elements["open-capture-button"].dispatch("click");
 
-  assert.deepEqual(environment.sentMessages.at(-1), { type: "capture:open-panel", tabId: 7 });
+  assert.deepEqual(environment.sidePanelOpens, [{ tabId: 7 }]);
   assert.equal(environment.windowCloses.length, 1);
 });
 
-test("capture entry remains open and explains background failures", async (t) => {
+test("capture entry stays disabled and exposes panel preparation failures", async (t) => {
   const environment = await loadPopup({
     tabs: [{ id: 7, url: "https://example.com/?a=1" }],
-    sendMessageResponse: { ok: false },
+    preparePanelError: new Error("No panel path configured"),
+  });
+  t.after(environment.restore);
+
+  assert.equal(environment.elements["open-capture-button"].disabled, true);
+  assert.match(environment.elements.status.textContent, /No panel path configured/);
+});
+
+test("capture entry remains open and exposes Chrome open failures", async (t) => {
+  const environment = await loadPopup({
+    tabs: [{ id: 7, url: "https://example.com/?a=1" }],
+    openPanelError: new Error("sidePanel.open requires a user gesture"),
   });
   t.after(environment.restore);
 
   await environment.elements["open-capture-button"].dispatch("click");
 
   assert.deepEqual(environment.windowCloses, []);
-  assert.match(environment.elements.status.textContent, /接口抓取侧边栏打开失败/);
+  assert.equal(environment.elements["open-capture-button"].disabled, false);
+  assert.match(environment.elements.status.textContent, /sidePanel\.open requires a user gesture/);
   assert.equal(environment.elements.status.dataset.kind, "error");
 });
 

@@ -471,17 +471,25 @@ async function loadCurrentTab() {
   if (!SUPPORTED_PROTOCOLS.has(url.protocol)) throw new Error("当前页面不支持 URL 参数编辑");
   state.tabId = tab.id;
   state.pageUrl = tab.url;
-  elements.openCaptureButton.disabled = false;
   loadEditorUrl(tab.url);
 
   try {
     const { interfaceDraft } = await chrome.storage.session.get("interfaceDraft");
-    if (interfaceDraft?.tabId !== tab.id || typeof interfaceDraft.url !== "string") return;
-    const draftUrl = new URL(interfaceDraft.url);
-    if (!SUPPORTED_PROTOCOLS.has(draftUrl.protocol)) return;
-    loadEditorUrl(interfaceDraft.url, true);
+    if (interfaceDraft?.tabId === tab.id && typeof interfaceDraft.url === "string") {
+      const draftUrl = new URL(interfaceDraft.url);
+      if (SUPPORTED_PROTOCOLS.has(draftUrl.protocol)) loadEditorUrl(interfaceDraft.url, true);
+    }
   } catch {
     setStatus("接口草稿读取失败，已打开当前页面参数", "error");
+  }
+
+  try {
+    await chrome.sidePanel.setOptions({ tabId: tab.id, path: "sidepanel.html", enabled: true });
+    elements.openCaptureButton.disabled = false;
+    return "";
+  } catch (error) {
+    elements.openCaptureButton.disabled = true;
+    return `接口抓取初始化失败：${error?.message || "Chrome 未提供错误信息"}`;
   }
 }
 
@@ -489,12 +497,11 @@ async function openCapturePanel() {
   if (typeof state.tabId !== "number") return;
   elements.openCaptureButton.disabled = true;
   try {
-    const response = await chrome.runtime.sendMessage({ type: "capture:open-panel", tabId: state.tabId });
-    if (!response?.ok) throw new Error("panel unavailable");
+    await chrome.sidePanel.open({ tabId: state.tabId });
     window.close();
-  } catch {
+  } catch (error) {
     elements.openCaptureButton.disabled = false;
-    setStatus("接口抓取侧边栏打开失败，请重试", "error");
+    setStatus(`接口抓取侧边栏打开失败：${error?.message || "Chrome 未提供错误信息"}`, "error");
   }
 }
 
@@ -651,8 +658,9 @@ function showLoadError(error) {
 async function init() {
   bindEvents();
   const themeWarning = await readTheme();
-  await loadCurrentTab();
-  if (themeWarning) setStatus(themeWarning);
+  const captureWarning = await loadCurrentTab();
+  if (captureWarning) setStatus(captureWarning, "error");
+  else if (themeWarning) setStatus(themeWarning);
 }
 
 init().catch(showLoadError);

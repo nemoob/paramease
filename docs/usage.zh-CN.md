@@ -23,7 +23,7 @@ ParamEase 是一个本地优先的 Chrome 工具，可以搜索、编辑、新�
 
 ### 从 ZIP 安装
 
-1. 下载并解压 `paramease-v0.4.1.zip`。
+1. 下载并解压 `paramease-v0.4.2.zip`。
 2. 打开 `chrome://extensions` 并启用“开发者模式”。
 3. 点击“加载已解压的扩展程序”。
 4. 选择解压后包含 `manifest.json` 的目录。

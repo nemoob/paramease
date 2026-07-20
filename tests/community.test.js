@@ -25,7 +25,7 @@ test("README explains permissions, privacy, installation and testing", async () 
   for (const text of [
     "https://paramease.nemoob.cn",
     "https://github.com/nemoob/paramease",
-    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.1.zip",
+    "https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.2.zip",
     "npx skills add nemoob/paramease --skill install-paramease -g",
   ]) {
     assert.match(readme, new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
@@ -42,7 +42,7 @@ test("README explains permissions, privacy, installation and testing", async () 
     "session",
     "sanitized cURL",
     "response bodies",
-    "paramease-v0.4.1.zip",
+    "paramease-v0.4.2.zip",
   ]) {
     assert.match(readme, new RegExp(text, "i"));
   }
@@ -50,7 +50,7 @@ test("README explains permissions, privacy, installation and testing", async () 
   assert.match(readme, /Windows `cmd\.exe`/);
 });
 
-test("v0.4.1 docs explain filter-first request capture", async () => {
+test("v0.4.2 docs explain filter-first request capture", async () => {
   const [readme, usage, checklist, storeListing] = await Promise.all([
     readFile("README.md", "utf8"),
     readFile("docs/usage.zh-CN.md", "utf8"),

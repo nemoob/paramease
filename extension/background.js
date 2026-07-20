@@ -207,11 +207,6 @@ function disableRequestListeners(tabId) {
 }
 
 async function handleMessage(message) {
-  if (message?.type === "capture:open-panel") {
-    await chrome.sidePanel.open({ tabId: message.tabId });
-    await chrome.sidePanel.setOptions({ tabId: message.tabId, path: "sidepanel.html", enabled: true });
-    return { ok: true };
-  }
   if (!["capture:get-state", "capture:start", "capture:pause", "capture:clear"].includes(message?.type)) {
     return undefined;
   }
