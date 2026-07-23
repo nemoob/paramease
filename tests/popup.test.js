@@ -5,11 +5,15 @@ import { readFile } from "node:fs/promises";
 test("popup exposes every required control and no remote assets", async () => {
   const html = await readFile("extension/popup.html", "utf8");
   for (const id of [
+    "open-capture-button",
     "share-button",
     "timestamp-button",
     "timestamp-panel",
     "theme-button",
     "theme-panel",
+    "json-viewer-toggle",
+    "interface-draft-banner",
+    "exit-interface-draft",
     "url-input",
     "search-input",
     "match-count",
@@ -21,6 +25,8 @@ test("popup exposes every required control and no remote assets", async () => {
     "import-merge-button",
     "import-replace-button",
     "import-error",
+    "add-toggle",
+    "clear-all-button",
     "new-key",
     "new-value",
     "add-button",
@@ -34,6 +40,14 @@ test("popup exposes every required control and no remote assets", async () => {
     assert.match(html, new RegExp(`id=["']${id}["']`));
   }
   assert.match(html, /<script type="module" src="popup\.js"><\/script>/);
+  assert.match(html, /id="open-capture-button"[^>]*aria-label="打开接口抓取侧边栏"/);
+  assert.match(html, /id="open-capture-button"[^>]*disabled/);
+  assert.match(html, /id="empty-state"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(html, /id="search-input"[^>]*title="Ctrl\/⌘\+F 搜索，Esc 清空，Enter 连续编辑值，Shift\+Enter 连续编辑参数名"[^>]*aria-keyshortcuts="Control\+F Meta\+F Escape Enter Shift\+Enter"/);
+  assert.match(html, /id="add-toggle"[^>]*aria-controls="add-form"[^>]*aria-expanded="false"/);
+  assert.match(html, /id="clear-all-button"[^>]*disabled/);
+  assert.match(html, /id="add-form"[^>]*hidden/);
+  assert.match(html, /id="apply-button"[^>]*title="应用并刷新（Ctrl\/⌘ \+ Enter）"[^>]*aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
   assert.doesNotMatch(html, /id=["']reload-button["']/);
   assert.doesNotMatch(html, /https?:\/\//);
   assert.doesNotMatch(html, /<script[^>]*>\s*[^<]/);
@@ -41,9 +55,11 @@ test("popup exposes every required control and no remote assets", async () => {
 
 test("popup CSS defines all three themes and reduced motion", async () => {
   const css = await readFile("extension/popup.css", "utf8");
-  assert.match(css, /data-theme="precision"/);
-  assert.match(css, /data-theme="aurora"/);
-  assert.match(css, /data-theme="command"/);
+  for (const theme of ["precision", "aurora", "command"]) {
+    const themeBlock = css.match(new RegExp(`:root\\[data-theme="${theme}"\\] \\{([^}]*)\\}`));
+    assert.ok(themeBlock);
+    assert.doesNotMatch(themeBlock[1], /(?:width|height|overflow|padding|margin):/);
+  }
   assert.match(css, /prefers-reduced-motion/);
 });
 
@@ -59,10 +75,43 @@ test("popup shows status messages as a compact floating notice", async () => {
 test("popup keeps the outer shell fixed and scrolls only the parameter list", async () => {
   const css = await readFile("extension/popup.css", "utf8");
   assert.match(css, /html, body \{[^}]*width: 480px;[^}]*height: 600px;[^}]*overflow: hidden;/s);
+  assert.match(css, /\.topbar, \.actionbar \{[^}]*flex: none;/s);
   assert.match(css, /\.content \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*min-height: 0;[^}]*overflow: hidden;/s);
-  assert.match(css, /\.params-list \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;/s);
+  assert.match(css, /\.params-list \{[^}]*flex: 1;[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*overflow-x: hidden;/s);
   assert.doesNotMatch(css, /\.params-list \{[^}]*max-height:/s);
   assert.match(css, /\.field-error:empty, \.status:empty \{ display: none; \}/);
+});
+
+test("default editor density reserves six readable parameter rows", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.topbar \{[^}]*padding-block: 5px;/s);
+  assert.match(css, /\.topbar \.icon-button \{[^}]*min-width: 36px;[^}]*min-height: 36px;/s);
+  assert.match(css, /\.topbar \.icon-button::after, \.actionbar button::after \{[^}]*inset: -4px;/s);
+  assert.match(css, /\.actionbar \{[^}]*padding-block: 6px;/s);
+  assert.match(css, /\.actionbar button \{[^}]*min-width: 38px;[^}]*min-height: 36px;/s);
+  assert.match(css, /\.param-row \{[^}]*min-height: 46px;[^}]*padding: 6px 10px;/s);
+  assert.match(css, /\.delete-button \{[^}]*min-height: 32px;/s);
+  assert.match(css, /\.list-actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/s);
+  assert.match(css, /\.add-toggle \{[^}]*min-height: 34px;/s);
+  assert.match(css, /\.clear-all-button \{[^}]*min-height: 34px;/s);
+  assert.match(css, /\.add-form\[hidden\] \{ display: none; \}/);
+
+  const availableListHeight = 600 - (47 + 49 + 20 + 36 + 44 + 42 + 42);
+  assert.ok(availableListHeight >= 46 * 6);
+});
+
+test("dense rows constrain long content without changing theme typography", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.table-head, \.param-row \{[^}]*minmax\(0, \.75fr\)[^}]*minmax\(0, 1\.35fr\)/s);
+  assert.match(css, /\.param-row input \{[^}]*min-width: 0;[^}]*width: 100%;/s);
+  assert.match(css, /\.param-row \.encoded \{[^}]*overflow-wrap: anywhere;/s);
+  assert.match(css, /\.row-meta\[hidden\], \.timestamp-preview\[hidden\], \.encoded\[hidden\] \{ display: none; \}/);
+});
+
+test("search focus uses one rounded container ring", async () => {
+  const css = await readFile("extension/popup.css", "utf8");
+  assert.match(css, /\.search-wrap:focus-within \{[^}]*border-color: var\(--accent\);[^}]*box-shadow:/s);
+  assert.match(css, /\.search-wrap input:focus-visible \{ outline: 0; \}/);
 });
 
 test("popup uses the approved readable typography scale", async () => {
@@ -82,7 +131,7 @@ test("parameter values reserve an inline copy action", async () => {
 
 test("parameter working states use the approved explicit treatment", async () => {
   const css = await readFile("extension/popup.css", "utf8");
-  assert.match(css, /\.table-head, \.param-row \{[^}]*grid-template-columns: 36px \.75fr 1\.35fr 48px;/s);
+  assert.match(css, /\.table-head, \.param-row \{[^}]*grid-template-columns: 32px minmax\(0, \.75fr\) minmax\(0, 1\.35fr\) 40px;/s);
   assert.match(css, /\.row-switch \{[^}]*border-radius: 999px;/s);
   assert.match(css, /\.param-row\.is-disabled input \{[^}]*text-decoration: line-through;/s);
   assert.match(css, /\.state-chip \{[^}]*font-size: 10px;/s);

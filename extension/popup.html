@@ -14,6 +14,12 @@
           <h1 id="app-title">ParamEase</h1>
         </div>
         <div class="topbar-actions">
+          <button id="open-capture-button" class="icon-button" type="button" aria-label="打开接口抓取侧边栏" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M4 12h10M4 17h7"></path>
+              <circle cx="18" cy="12" r="2"></circle>
+            </svg>
+          </button>
           <button id="timestamp-button" class="icon-button" type="button" aria-label="打开时间戳工具" aria-controls="timestamp-panel" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="8"></circle>
@@ -67,11 +73,25 @@
         </div>
       </section>
 
-      <section id="theme-panel" class="theme-panel" aria-label="外观主题" hidden>
-        <label><input type="radio" name="theme" value="precision"> Precision</label>
-        <label><input type="radio" name="theme" value="aurora"> Aurora</label>
-        <label><input type="radio" name="theme" value="command"> Command</label>
+      <section id="theme-panel" class="theme-panel" aria-label="设置" hidden>
+        <div class="theme-options" aria-label="外观主题">
+          <label><input type="radio" name="theme" value="precision"> Precision</label>
+          <label><input type="radio" name="theme" value="aurora"> Aurora</label>
+          <label><input type="radio" name="theme" value="command"> Command</label>
+        </div>
+        <label class="feature-toggle" for="json-viewer-toggle">
+          <span>
+            <strong>JSON 页面自动美化</strong>
+            <small>直接打开纯 JSON 接口时整页格式化</small>
+          </span>
+          <input id="json-viewer-toggle" type="checkbox" role="switch">
+        </label>
       </section>
+
+      <aside id="interface-draft-banner" class="interface-draft-banner" hidden>
+        <span>正在编辑接口草稿，仅支持复制，不会跳转当前页面。</span>
+        <button id="exit-interface-draft" type="button">退出接口草稿</button>
+      </aside>
 
       <section class="content">
         <label class="visually-hidden" for="url-input">编辑后的完整 URL</label>
@@ -79,7 +99,7 @@
 
         <div class="search-wrap">
           <label class="visually-hidden" for="search-input">搜索参数名或参数值</label>
-          <input id="search-input" type="search" placeholder="搜索参数名或参数值" autocomplete="off">
+          <input id="search-input" type="search" placeholder="搜索参数名或参数值" autocomplete="off" title="Ctrl/⌘+F 搜索，Esc 清空，Enter 连续编辑值，Shift+Enter 连续编辑参数名" aria-keyshortcuts="Control+F Meta+F Escape Enter Shift+Enter">
           <output id="match-count" for="search-input">0</output>
         </div>
 
@@ -101,9 +121,13 @@
         </section>
 
         <div id="params-list" class="params-list" aria-label="URL 参数列表"></div>
-        <p id="empty-state" class="empty-state" hidden>当前 URL 没有参数，可以在下方添加。</p>
+        <p id="empty-state" class="empty-state" role="status" aria-live="polite" hidden>当前 URL 没有参数，可以在下方添加。</p>
 
-        <form id="add-form" class="add-form" novalidate>
+        <div class="list-actions">
+          <button id="add-toggle" class="add-toggle" type="button" aria-controls="add-form" aria-expanded="false">＋ 新增参数</button>
+          <button id="clear-all-button" class="clear-all-button" type="button" disabled>清空参数</button>
+        </div>
+        <form id="add-form" class="add-form" novalidate hidden>
           <div>
             <label class="visually-hidden" for="new-key">新参数名</label>
             <input id="new-key" type="text" placeholder="参数名" autocomplete="off">
@@ -129,7 +153,7 @@
         <div>
           <button id="restore-button" type="button" disabled>恢复原始</button>
           <button id="copy-button" type="button" disabled>复制链接</button>
-          <button id="apply-button" class="primary" type="button" disabled>应用并刷新</button>
+          <button id="apply-button" class="primary" type="button" title="应用并刷新（Ctrl/⌘ + Enter）" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>应用并刷新</button>
         </div>
       </footer>
     </main>

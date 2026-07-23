@@ -1,15 +1,15 @@
 {
   "name": "paramease",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "Search, batch import, edit, add, and remove URL query parameters from a Chrome popup.",
+  "description": "Edit URL parameters, inspect Fetch/XHR requests, and format full-page JSON responses in Chrome.",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check extension/url-params.js && node --check extension/timestamp.js && node --check extension/popup.js && node --check site/app.js && node --test"
+    "check": "node --check extension/url-params.js && node --check extension/timestamp.js && node --check extension/request-capture.js && node --check extension/json-viewer-core.js && node --check extension/json-viewer-registration.js && node --check extension/json-viewer.js && node --check extension/background.js && node --check extension/sidepanel.js && node --check extension/popup.js && node --check site/app.js && node --test"
   },
   "license": "MIT"
 }

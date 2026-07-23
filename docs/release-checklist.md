@@ -4,10 +4,25 @@
 - [ ] Run `npm run check`.
 - [ ] Load `extension/` unpacked in Chrome with no extension errors.
 - [ ] Complete the URL parsing, editing, duplicate-key, theme and restricted-page smoke tests.
+- [ ] Enter a URL keyword before capture, confirm unmatched requests are not saved, and copy a URL directly from every result row.
+- [ ] Verify request capture starts only from an explicit Start or Refresh and capture action.
+- [ ] Verify first-use optional HTTP/HTTPS permission denial and approval, same-origin and cross-origin Fetch/XHR capture, and tab isolation.
+- [ ] Verify pause on side-panel close, session restore on reopen, search, selection, clear, copy URL, sanitized cURL, and interface-draft copy-only mode.
+- [ ] Confirm request bodies appear only when Chrome provides them and Request capture never reads Fetch/XHR response bodies.
+- [ ] Confirm JSON page formatting is off by default and requests optional HTTP/HTTPS access only from the user's enable action; verify denial leaves it off.
+- [ ] Confirm enabling dynamically registers one bundled, isolated, top-frame JSON viewer and disabling unregisters it; confirm there is no static `content_scripts` declaration.
+- [ ] Directly open valid `application/json`, `application/*+json`, and supported `text/plain` JSON documents; verify search, match count, branch folding, expand/collapse all, copy JSON, Pretty/Raw switching, path display, and Restore original page.
+- [ ] Confirm invalid, empty, over-source-limit, over-node-budget, over-depth, subframe, non-HTTP(S), and non-original DOM pages are untouched, including a page already transformed by another JSON viewer; verify the over-20,000-display-node fallback remains formatted but disables tree search and folding.
+- [ ] Confirm directly opened JSON is parsed only in the page, is not uploaded or persisted, and is copied only after a user action.
+- [ ] Confirm captured sensitive values are masked before display and clipboard output; confirm viewer JSON is not redacted and review copied business data manually.
 - [ ] Serve `site/` locally and verify desktop, mobile, install and privacy pages.
-- [ ] Confirm the extension requests only `activeTab` and `storage`.
-- [ ] Confirm the extension contains no remote code, analytics or network calls.
+- [ ] Confirm required permissions are exactly `activeTab`, `storage`, `sidePanel`, `webRequest`, and `scripting`.
+- [ ] Confirm HTTP/HTTPS origins remain in `optional_host_permissions` and are requested only when the user explicitly starts capture or enables JSON page formatting, never during installation.
+- [ ] Confirm `host_permissions`, `optional_permissions`, and static `content_scripts` remain absent.
+- [ ] Confirm capture records use only `storage.session`, retain at most 200 records per tab, and are removed with the tab/browser session.
+- [ ] Confirm the extension contains no remote code or analytics and sends no captured data itself.
 - [ ] Complete the Chrome Web Store listing, privacy fields and assets using `docs/chrome-web-store-listing.zh-CN.md`.
 - [ ] Push `main` and confirm CI succeeds.
 - [ ] Create and push a `v*` tag.
 - [ ] Download the GitHub Release ZIP and confirm `manifest.json` is at its root.
+- [ ] Confirm the v0.5.0 ZIP contains `background.js`, `request-capture.js`, `json-viewer-core.js`, `json-viewer-registration.js`, `json-viewer.js`, `sidepanel.html`, `sidepanel.css`, and `sidepanel.js`.

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="precision">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ParamEase 接口抓取</title>
+    <link rel="stylesheet" href="sidepanel.css">
+  </head>
+  <body>
+    <main class="panel" aria-labelledby="panel-title">
+      <header class="panel-header">
+        <div class="brand">
+          <img src="icons/icon-32.png" width="32" height="32" alt="">
+          <div class="brand-copy">
+            <h1 id="panel-title">ParamEase</h1>
+            <p>接口抓取</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <output id="capture-status" class="status-chip" aria-live="polite">未开始</output>
+          <button id="open-parameter-tool" class="header-tool-button" type="button">参数工具</button>
+        </div>
+      </header>
+      <section class="capture-setup" aria-labelledby="capture-setup-title">
+        <div class="section-heading">
+          <p class="section-kicker">抓取范围</p>
+          <h2 id="capture-setup-title">先定位你关心的接口</h2>
+          <p>输入 URL 中的一段文字，只保留匹配的 Fetch/XHR 请求。</p>
+        </div>
+        <div class="capture-filter-field">
+          <div class="field-heading">
+            <label for="capture-filter">URL 关键词</label>
+            <span class="required-mark">必填</span>
+          </div>
+          <input id="capture-filter" type="text" aria-describedby="capture-filter-help" aria-invalid="true" placeholder="例如 /api/order">
+          <p id="capture-filter-help">支持路径、域名或参数片段，不区分大小写。</p>
+        </div>
+        <div class="capture-actions" aria-label="抓取控制">
+          <button id="start-capture" class="primary" type="button">开始抓取</button>
+          <button id="refresh-capture" type="button">刷新并抓取</button>
+          <button id="pause-capture" type="button" disabled>暂停</button>
+          <button id="clear-capture" class="quiet-danger" type="button" disabled>清空</button>
+        </div>
+      </section>
+      <section id="permission-state" class="permission-state" hidden aria-live="polite"></section>
+      <section class="capture-content" aria-labelledby="results-title">
+        <div class="results-header">
+          <div>
+            <p class="section-kicker">请求列表</p>
+            <h2 id="results-title">抓取结果</h2>
+          </div>
+          <p class="result-total"><output id="request-count">0</output> 条</p>
+        </div>
+        <div class="results-tools">
+          <div class="result-search-field">
+            <label for="request-search">结果内搜索</label>
+            <div class="search-wrap"><input id="request-search" type="search" placeholder="搜索接口、域名或参数"></div>
+          </div>
+          <div class="status-filter-field">
+            <label for="status-filter">状态筛选</label>
+            <select id="status-filter"><option value="all">全部状态</option><option value="2xx">2xx</option><option value="3xx">3xx</option><option value="4xx">4xx</option><option value="5xx">5xx</option><option value="failed">失败</option></select>
+          </div>
+        </div>
+        <div id="request-list" class="request-list" aria-label="捕获到的接口"></div>
+        <p id="empty-state" class="empty-state">点击“开始抓取”后操作页面。</p>
+        <section id="request-detail" class="request-detail" hidden aria-label="请求详情">
+          <div class="detail-header">
+            <p class="section-kicker">当前选择</p>
+            <h2>请求详情</h2>
+          </div>
+          <div id="request-detail-content"></div>
+          <div class="detail-actions">
+            <button id="copy-request-url" type="button">复制 URL</button>
+            <button id="copy-request-curl" type="button">复制 cURL (bash/zsh)</button>
+            <button id="edit-request-params" class="primary" type="button">编辑参数</button>
+          </div>
+        </section>
+      </section>
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
