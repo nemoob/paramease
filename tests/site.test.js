@@ -43,6 +43,7 @@ test("site pages contain the required product, install and privacy content", asy
   assert.match(home, /一键应用/);
   assert.match(home, /本地运行/);
   assert.match(home, /接口抓取/);
+  assert.match(home, /整页 JSON/);
   assert.match(home, /Fetch\/XHR/);
   assert.match(home, /侧边栏/);
   assert.match(home, /先填写 URL 关键词/);
@@ -50,15 +51,15 @@ test("site pages contain the required product, install and privacy content", asy
   assert.match(home, /结果行[^。]*直接复制 URL/);
   assert.doesNotMatch(home, /只做 URL 参数/);
   assert.match(home, /install\.html/);
-  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.4\.2\.zip/);
-  assert.match(install, /paramease-v0\.4\.2\.zip/);
-  assert.match(install, /直接下载 v0\.4\.2/);
+  assert.match(install, /https:\/\/github\.com\/nemoob\/paramease\/releases\/latest\/download\/paramease-v0\.5\.0\.zip/);
+  assert.match(install, /paramease-v0\.5\.0\.zip/);
+  assert.match(install, /直接下载 v0\.5\.0/);
   assert.match(install, /chrome:\/\/extensions/);
   assert.match(install, /加载已解压的扩展程序/);
   assert.match(privacy, /不收集/);
   assert.match(privacy, /不传输/);
   assert.match(privacy, /主题/);
-  for (const text of ["可选网站访问权限", "当前标签页", "会话", "敏感", "不读取响应正文"]) {
+  for (const text of ["可选网站访问权限", "当前标签页", "会话", "敏感", "接口抓取模块不读取 Fetch/XHR 响应正文"]) {
     assert.match(privacy, new RegExp(text));
   }
   assert.match(privacy, /先填写 URL 关键词/);
@@ -67,7 +68,13 @@ test("site pages contain the required product, install and privacy content", asy
   assert.match(privacy, /只有用户点击“复制 URL”按钮后[^。]*系统剪贴板/);
   assert.doesNotMatch(privacy, /该行的“复制 URL”按钮/);
   assert.match(privacy, /接口草稿[^。]*完整 URL[^。]*chrome\.storage\.session/);
+  assert.match(privacy, /接口草稿[^。]*尚未应用[^。]*参数编辑[^。]*chrome\.storage\.session/);
+  assert.match(privacy, /尚未应用[^。]*chrome\.storage\.session/);
+  assert.match(privacy, /同一标签页[^。]*同一页面[^。]*恢复/);
   assert.match(privacy, /退出接口草稿[^。]*浏览器会话结束[^。]*删除/);
+  assert.match(privacy, /整页 JSON 美化/);
+  assert.match(privacy, /直接打开/);
+  assert.match(privacy, /本地/);
 });
 
 test("site uses local assets and exposes all theme previews", async () => {
@@ -88,6 +95,9 @@ test("project check validates the site script", async () => {
   const packageJson = JSON.parse(await readFile("package.json", "utf8"));
   assert.match(packageJson.scripts.check, /node --check extension\/timestamp\.js/);
   assert.match(packageJson.scripts.check, /node --check extension\/request-capture\.js/);
+  assert.match(packageJson.scripts.check, /node --check extension\/json-viewer-core\.js/);
+  assert.match(packageJson.scripts.check, /node --check extension\/json-viewer-registration\.js/);
+  assert.match(packageJson.scripts.check, /node --check extension\/json-viewer\.js/);
   assert.match(packageJson.scripts.check, /node --check extension\/background\.js/);
   assert.match(packageJson.scripts.check, /node --check extension\/sidepanel\.js/);
   assert.match(packageJson.scripts.check, /node --check site\/app\.js/);

@@ -4,7 +4,7 @@
 
 Tune URL parameters without the mess.
 
-ParamEase is a local-first Chrome extension for editing GET parameters and inspecting the current tab's Fetch/XHR requests.
+ParamEase is a local-first Chrome extension for editing GET parameters, inspecting the current tab's Fetch/XHR requests, and formatting JSON documents opened directly in a tab.
 
 [Website](https://paramease.nemoob.cn) · [GitHub](https://github.com/nemoob/paramease) · [Agent Skill](#agent-skill)
 
@@ -12,21 +12,25 @@ ParamEase is a local-first Chrome extension for editing GET parameters and inspe
 
 ## Features
 
-- Search decoded parameter names and values without changing their order.
-- Merge or replace parameters by pasting a complete URL or query string.
-- Edit, add, remove, and undo changes to individual parameters, including duplicate names.
+- Search decoded parameter names and values without changing their order, return to search with `Ctrl`/`Command` + `F`, clear it with `Escape`, then press Enter to edit matching values or Shift+Enter to edit their names with the current/total match position visible.
+- Merge or replace parameters by pasting a complete URL or query string, then undo the latest batch import when needed.
+- Edit, add, remove, or clear all parameters, with undo support that preserves duplicate names and their order.
+- Restore unfinished parameter edits and unsubmitted add/import text for pages and request drafts after accidentally closing and reopening ParamEase in the same source tab.
 - Copy the current decoded value from any individual parameter row.
 - Temporarily disable parameters without deleting or reordering them.
 - Highlight modified, added, and disabled rows, then Restore the original URL with undo.
 - Convert Unix timestamps locally and fill recognized time parameters with the current time.
-- Copy the edited URL or apply it to the current tab while preserving its path and fragment.
+- Copy the edited URL or safely apply it with the button or `Ctrl`/`Command` + `Enter`, while preserving its path and fragment; Copy and Apply keep unfinished add/import input, and Apply stops if the page changed during editing.
 - Open Request capture in a persistent side panel after entering a required URL keyword, storing only matching Fetch/XHR requests from the explicitly selected tab.
 - Inspect decoded Query values and request bodies when Chrome provides them, then copy a URL directly from a result row or copy a sanitized cURL for bash/zsh.
+- Explicitly enable a full-page JSON viewer for top-level JSON documents opened directly over HTTP or HTTPS.
+- Search JSON keys and values, expand or collapse branches, copy formatted JSON, switch to the original source, or restore Chrome's original page.
+- Leave a JSON page untouched when its original document structure has already been changed by the page or another viewer.
 - Work entirely in the browser with no account, telemetry, or data sent by ParamEase.
 
 ## Installation
 
-1. [Download ParamEase v0.4.2](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.4.2.zip) and extract it.
+1. [Download ParamEase v0.5.0](https://github.com/nemoob/paramease/releases/latest/download/paramease-v0.5.0.zip) and extract it.
 2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode**.
 4. Select **Load unpacked** and choose the extracted directory containing `manifest.json`.
@@ -44,9 +48,15 @@ The installed Skill downloads or checks out ParamEase, validates the manifest, a
 
 ## Usage
 
-Open an HTTP or HTTPS page, select ParamEase from the Chrome toolbar, then search or edit its GET parameters. Use **Import** to merge or replace parameters from a complete URL or query string. Use **Copy URL** to copy the current result or **Apply and refresh** to navigate the active tab. Unsupported pages such as `chrome://` URLs remain unchanged.
+Open an HTTP or HTTPS page and select ParamEase from the Chrome toolbar. Parameter search receives focus automatically, so you can type immediately to filter decoded names and values. Press `Ctrl`/`Command` + `F` to return to search from another control, `Escape` to clear the filter, Enter to edit matching values in order and wrap to the first, or Shift+Enter to do the same for matching names. After navigation starts, the count shows the current/total match position, such as `2/5`; changing or clearing the search resets it. Edit GET parameters, use **Import** to merge or replace parameters from a complete URL or query string, or use **Clear parameters** to remove the complete query with undo. Unfinished row edits and unsubmitted add/import text are restored with the relevant input area expanded if the popup closes and you reopen ParamEase on the same tab and page. Then use **Copy URL** or **Apply and refresh**. If the add or import area still contains unfinished input, either action keeps it, reopens the relevant area, and waits for you to finish or clear it. Unsupported pages such as `chrome://` URLs remain unchanged.
 
-Select **Request capture** to open the side panel. Enter a URL keyword before starting capture, then explicitly press Start or Refresh and capture. Requests that do not match are not saved. Each result row lets you copy its URL directly. On first use, Chrome asks for optional host access to HTTP and HTTPS sites. ParamEase records only matching Fetch/XHR request metadata and request bodies from the selected tab when Chrome makes them available; it never reads response bodies. Records are limited to 200 per tab and kept only for the browser session.
+Select **Request capture** to open the side panel. If the parameter editor has unfinished work, ParamEase keeps its popup open until the latest session draft is saved; a save failure leaves the popup open with the complete edit and an error instead of closing it. Enter a URL keyword before starting capture, then explicitly press Start or Refresh and capture. Requests that do not match are not saved. Each result row lets you copy its URL directly. If site access has not already been granted, Chrome asks for optional HTTP/HTTPS access from this action. ParamEase records only matching Fetch/XHR request metadata and request bodies from the selected tab when Chrome makes them available; Request capture never reads Fetch/XHR response bodies. Records are limited to 200 per tab and kept only for the browser session.
+
+When a captured request URL is sent to the parameter editor, unfinished edits are restored after reopening ParamEase in the same source tab. If the request draft has unfinished changes or add/import input, exiting asks for confirmation before discarding it; canceling keeps the complete draft. A confirmed exit returns to any unfinished edits for the active page. Request drafts remain copy-only and cannot navigate the page.
+
+Open **Settings** and explicitly enable **JSON page formatting** to use the full-page viewer. Chrome asks for optional HTTP/HTTPS site access from that action, then ParamEase uses `scripting` to register its bundled isolated content script dynamically; there is no statically declared `content_scripts` entry. On subsequent top-level JSON documents opened directly in a tab, the viewer provides search, branch folding, formatted copy, Pretty/Raw switching, and **Restore original page**. It exits without changing the page if the document is not still Chrome's original plain JSON DOM, including when another viewer has already transformed it.
+
+The JSON viewer reads only the directly opened document that is already displayed in the selected tab. Parsing and rendering happen locally in that page, and the JSON content is neither uploaded nor persisted by ParamEase. This is separate from Request capture: the capture feature still does not read Fetch/XHR response bodies.
 
 ## Themes
 
@@ -55,14 +65,15 @@ Choose Precision, Aurora, or Command from the popup. Precision is the default, a
 ## Permissions
 
 - `activeTab` grants temporary access to the current tab only after the user opens ParamEase. It does not provide persistent browsing access.
-- `storage` saves the selected theme in local storage, plus bounded capture records and one user-selected interface draft URL in `storage.session`.
+- `storage` saves the selected theme and JSON-viewer enabled setting in local storage, plus unfinished per-tab page and request-draft edits, bounded capture records, and one user-selected interface draft URL in `storage.session`.
 - `sidePanel` keeps the Request capture workspace visible while you use the selected page.
 - `webRequest` observes Fetch/XHR lifecycle metadata without changing page traffic or reading response bodies.
-- Optional HTTP/HTTPS host access is requested only from the first explicit capture action, not during installation.
+- `scripting` dynamically registers or unregisters the bundled full-page JSON viewer after the user changes its setting; the manifest has no static content scripts.
+- Optional HTTP/HTTPS host access is requested only when the user explicitly starts Request capture or enables JSON page formatting, never during installation.
 
 ## Privacy
 
-ParamEase processes URLs and captured request data locally. It sends no data itself and includes no analytics, ads, accounts, or remote code. Sensitive headers and structured fields are masked before display and clipboard output, but captured business data can still be sensitive and should be handled carefully. A sanitized cURL intentionally omits credentials, targets bash/zsh syntax (not Windows `cmd.exe`), and is not guaranteed to reproduce an authenticated request. See [SECURITY.md](SECURITY.md) for reporting security issues.
+ParamEase processes URLs, captured request data, and directly opened JSON documents locally. It sends no data itself and includes no analytics, ads, accounts, or remote code. Captured sensitive headers and structured fields are masked before display and clipboard output, but captured business data can still be sensitive and should be handled carefully. The JSON viewer preserves document values and does not redact them; JSON is copied only after a user action, so review sensitive content before sharing it. A sanitized cURL intentionally omits credentials, targets bash/zsh syntax (not Windows `cmd.exe`), and is not guaranteed to reproduce an authenticated request. See [SECURITY.md](SECURITY.md) for reporting security issues.
 
 ## Development
 
@@ -88,7 +99,7 @@ Run syntax and automated contract tests with:
 npm run check
 ```
 
-For extension UI changes, also load `extension/` in Chrome and smoke-test parameter editing plus Request capture keyword filtering, permission, tab isolation, pause, search, per-row URL copy, and redaction behavior.
+For extension UI changes, also load `extension/` in Chrome and smoke-test parameter editing; Request capture keyword filtering, permission, tab isolation, pause, search, per-row URL copy, and redaction behavior; plus JSON viewer opt-in permission, supported-document detection, controls, restore, disable, and compatibility exit behavior.
 
 ## Release
 

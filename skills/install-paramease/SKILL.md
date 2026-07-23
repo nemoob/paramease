@@ -19,7 +19,7 @@ Preserve existing files and checkouts. Extract a release into a stable, versione
 
 ## Validation
 
-Read the located manifest before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab`, `storage`, `sidePanel`, and `webRequest`, with no missing or extra permissions. Require `optional_host_permissions` to contain exactly `http://*/*` and `https://*/*`; these origins are requested only when the user explicitly starts capture. Reject other permission entry points: `host_permissions` must be absent or empty, `optional_permissions` must be absent or empty, and `content_scripts` must be absent or empty. Stop and report any mismatch.
+Read the located manifest before opening Chrome. Require Manifest V3 (`"manifest_version": 3`) and require the `permissions` array to contain exactly `activeTab`, `storage`, `sidePanel`, `webRequest`, and `scripting`, with no missing or extra permissions. Require `optional_host_permissions` to contain exactly `http://*/*` and `https://*/*`; these origins are requested only when the user explicitly starts capture or enables full-page JSON formatting. Reject other permission entry points: `host_permissions` must be absent or empty, `optional_permissions` must be absent or empty, and static `content_scripts` must be absent or empty. The JSON viewer is registered dynamically only after the user enables it. Stop and report any mismatch.
 
 ## Chrome handoff
 

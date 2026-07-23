@@ -7,6 +7,11 @@ import {
   normalizeUrlFilter,
   trimRequestRecords,
 } from "./request-capture.js";
+import {
+  handleJsonViewerPermissionRemoved,
+  reconcileJsonViewerRegistration,
+  setJsonViewerEnabled,
+} from "./json-viewer-registration.js";
 
 const states = new Map();
 const ports = new Map();
@@ -207,6 +212,9 @@ function disableRequestListeners(tabId) {
 }
 
 async function handleMessage(message) {
+  if (message?.type === "json-viewer:set-enabled") {
+    return setJsonViewerEnabled(chrome, message.enabled === true);
+  }
   if (!["capture:get-state", "capture:start", "capture:pause", "capture:clear"].includes(message?.type)) {
     return undefined;
   }
@@ -335,6 +343,11 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+chrome.permissions.onRemoved.addListener((removedPermissions) => {
+  // 站点权限由 Chrome 在运行时撤销后，仅关闭并清理 JSON Viewer，保持接口抓取状态不变。
+  return handleJsonViewerPermissionRemoved(chrome, removedPermissions).catch(() => undefined);
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   removedTabs.add(tabId);
   tabGenerations.set(tabId, tabGeneration(tabId) + 1);
@@ -356,3 +369,5 @@ void enqueueStorageTransition(async () => {
     if (state.running) enableRequestListeners(tabId);
   }
 });
+
+void reconcileJsonViewerRegistration(chrome).catch(() => undefined);

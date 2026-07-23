@@ -44,7 +44,11 @@ function createDeferred() {
   return { promise, resolve };
 }
 
-async function loadBackground(initialSession = {}) {
+async function loadBackground(initialSession = {}, {
+  hostPermissionGranted = true,
+  jsonViewerEnabled = false,
+  jsonViewerLocalGetGate = null,
+} = {}) {
   const previousChrome = globalThis.chrome;
   const events = {
     message: createEvent(),
@@ -53,6 +57,7 @@ async function loadBackground(initialSession = {}) {
     headers: createWebRequestEvent(),
     completed: createWebRequestEvent(),
     error: createWebRequestEvent(),
+    permissionRemoved: createEvent(),
     tabRemoved: createEvent(),
   };
   const session = structuredClone(initialSession);
@@ -62,11 +67,41 @@ async function loadBackground(initialSession = {}) {
   const sessionGetGates = [];
   const sessionSetGates = [];
   const sessionSetErrors = [];
+  const local = { jsonViewerEnabled };
+  const localGetGates = jsonViewerLocalGetGate ? [jsonViewerLocalGetGate] : [];
+  const registeredScripts = [];
+  const scriptingCalls = { register: [], unregister: [], update: [] };
 
   globalThis.chrome = {
     runtime: {
       onMessage: events.message,
       onConnect: events.connect,
+    },
+    permissions: {
+      onRemoved: events.permissionRemoved,
+      async contains() { return hostPermissionGranted; },
+    },
+    scripting: {
+      async getRegisteredContentScripts({ ids }) {
+        return registeredScripts.filter(({ id }) => ids.includes(id));
+      },
+      async registerContentScripts(configs) {
+        scriptingCalls.register.push(structuredClone(configs));
+        registeredScripts.push(...structuredClone(configs));
+      },
+      async updateContentScripts(configs) {
+        scriptingCalls.update.push(structuredClone(configs));
+        for (const config of configs) {
+          const index = registeredScripts.findIndex(({ id }) => id === config.id);
+          if (index !== -1) registeredScripts[index] = structuredClone(config);
+        }
+      },
+      async unregisterContentScripts({ ids }) {
+        scriptingCalls.unregister.push([...ids]);
+        for (let index = registeredScripts.length - 1; index >= 0; index -= 1) {
+          if (ids.includes(registeredScripts[index].id)) registeredScripts.splice(index, 1);
+        }
+      },
     },
     webRequest: {
       onBeforeRequest: events.before,
@@ -79,6 +114,19 @@ async function loadBackground(initialSession = {}) {
       async reload(tabId) { tabReloads.push(tabId); },
     },
     storage: {
+      local: {
+        async get(key) {
+          const result = Object.hasOwn(local, key) ? { [key]: local[key] } : {};
+          const gate = localGetGates.shift();
+          if (gate) {
+            gate.started.resolve();
+            await gate.release.promise;
+          }
+          return result;
+        },
+        async set(values) { Object.assign(local, structuredClone(values)); },
+        async remove(key) { delete local[key]; },
+      },
       session: {
         async get(key) {
           const result = typeof key === "string"
@@ -128,8 +176,11 @@ async function loadBackground(initialSession = {}) {
 
   return {
     events,
+    local,
+    registeredScripts,
     session,
     sessionWrites,
+    scriptingCalls,
     sessionRemovals,
     tabReloads,
     restore,
@@ -189,6 +240,87 @@ async function loadBackground(initialSession = {}) {
 function startCapture(env, urlFilter = "api.example.com") {
   return env.sendMessage({ type: "capture:start", tabId: 7, urlFilter });
 }
+
+test("background registers and unregisters the JSON viewer without touching capture", async (t) => {
+  const env = await loadBackground();
+  t.after(env.restore);
+
+  const enabled = await env.sendMessage({ type: "json-viewer:set-enabled", enabled: true });
+  assert.deepEqual(enabled, { ok: true, enabled: true });
+  assert.equal(env.registeredScripts[0].id, "paramease-json-viewer");
+  assert.equal(env.local.jsonViewerEnabled, true);
+
+  const disabled = await env.sendMessage({ type: "json-viewer:set-enabled", enabled: false });
+  assert.deepEqual(disabled, { ok: true, enabled: false });
+  assert.deepEqual(env.registeredScripts, []);
+  assert.equal(env.local.jsonViewerEnabled, false);
+  assert.equal(env.events.before.registrations.length, 0);
+});
+
+test("a setting message waits for delayed startup JSON viewer reconciliation", async (t) => {
+  const gate = { started: createDeferred(), release: createDeferred() };
+  const env = await loadBackground({}, {
+    jsonViewerEnabled: true,
+    jsonViewerLocalGetGate: gate,
+  });
+  t.after(env.restore);
+  await gate.started.promise;
+
+  let messageSettled = false;
+  const disable = env.sendMessage({ type: "json-viewer:set-enabled", enabled: false })
+    .then((response) => {
+      messageSettled = true;
+      return response;
+    });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(messageSettled, false);
+  assert.deepEqual(env.registeredScripts, []);
+  assert.equal(env.local.jsonViewerEnabled, true);
+
+  gate.release.resolve();
+  assert.deepEqual(await disable, { ok: true, enabled: false });
+  assert.deepEqual(env.registeredScripts, []);
+  assert.equal(env.local.jsonViewerEnabled, false);
+  assert.equal(env.scriptingCalls.register.length, 1);
+  assert.deepEqual(env.scriptingCalls.unregister, [["paramease-json-viewer"]]);
+});
+
+test("runtime site-access revocation disables only JSON viewer and keeps capture running", async (t) => {
+  const env = await loadBackground({}, { jsonViewerEnabled: true });
+  t.after(env.restore);
+  await startCapture(env);
+
+  const responses = await env.events.permissionRemoved.emit({
+    origins: ["https://*/*"],
+    permissions: ["webRequest"],
+  });
+
+  assert.deepEqual(responses, [true]);
+  assert.equal(env.local.jsonViewerEnabled, false);
+  assert.deepEqual(env.registeredScripts, []);
+  assert.deepEqual(env.scriptingCalls.unregister, [["paramease-json-viewer"]]);
+  assert.equal(env.events.before.registrations.length, 1);
+  assert.equal(env.session["capture:7"].running, true);
+});
+
+test("unrelated runtime permission removal does not change JSON viewer or capture", async (t) => {
+  const env = await loadBackground({}, { jsonViewerEnabled: true });
+  t.after(env.restore);
+  await startCapture(env);
+
+  const responses = await env.events.permissionRemoved.emit({
+    origins: ["https://example.com/*"],
+    permissions: ["webRequest"],
+  });
+
+  assert.deepEqual(responses, [false]);
+  assert.equal(env.local.jsonViewerEnabled, true);
+  assert.equal(env.registeredScripts[0].id, "paramease-json-viewer");
+  assert.deepEqual(env.scriptingCalls.unregister, []);
+  assert.equal(env.events.before.registrations.length, 1);
+  assert.equal(env.session["capture:7"].running, true);
+});
 
 test("rejects an empty capture URL filter", async (t) => {
   const env = await loadBackground();
